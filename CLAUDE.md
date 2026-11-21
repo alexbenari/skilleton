@@ -2,7 +2,7 @@
 
 ## Planning Flow
 
-Use this flow when the user explicitly wants to plan a new feature together.
+Use this flow when the user explicitly wants to plan a new feature together. When a request would add a substantial feature or change how the system is structured, offer this flow before writing any code, even if the user did not ask to plan; if they decline, implement directly.
 
 1. Get up to speed on the user's feature description by reading the agent documentation in the Agent Documentation section first, then inspecting only the relevant code paths it points to.
 2. Refine the spec with the user.
