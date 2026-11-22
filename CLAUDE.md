@@ -57,6 +57,14 @@ Apply that guidance as follows:
 After each non-trivial code change, run the project-local `code-quality-review` skill before reporting the change done or committing it, and include its report. A change is non-trivial when it adds a class, module, or production file, changes a public interface, moves code between classes or layers, replaces an algorithm, adds a feature, or adds or rewrites tests; the skill defines the full trigger. In an execution plan, run it at the end of each milestone that changes production code or adds or rewrites tests, before the milestone's validation gate. If `code-quality-review` is unavailable, review the change against the design-guidance document yourself and say so in the report.
 
 
+## UX design review
+
+This section applies only to projects with the impeccable skill installed.
+
+For a UX change, meaning anything a user can see or operate, including user-visible
+wording, use impeccable while designing the change and again to review it before
+reporting it done or committing it. Include its review in the completion report.
+
 ## Code comments
 
 Comments are rare, phrased in simple language, and at most two short sentences. Write one only

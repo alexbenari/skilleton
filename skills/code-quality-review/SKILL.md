@@ -68,7 +68,9 @@ two or more files means run. When still unsure, run.
      not a reason.
 5. Re-run the builds and tests that cover the fixed code. If a fix itself moved
    a responsibility, review the fix again.
-6. Report.
+6. If the project has impeccable installed and the change is a UX change, also have
+   impeccable review it, and include both reports.
+7. Report.
 
 ## Report
 
