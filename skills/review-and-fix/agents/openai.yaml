@@ -1,0 +1,4 @@
+interface:
+  display_name: "Review and Fix"
+  short_description: "Pre-PR branch review, finding triage, and parallel fixes"
+  default_prompt: "Review this feature branch before its PR, triage every finding with me, plan the agreed fixes, and run them in parallel worktrees, verifying and merging each into the branch."
