@@ -9,6 +9,9 @@ description: Use when implementation is complete, all tests pass, and you need t
 
 **Core principle:** Verify tests → Detect environment → Present options → Execute choice → Clean up.
 
+**Execution plans:** when a milestone of the plan being executed names how the branch is integrated,
+do that step without presenting the menu (`PLANS.md`). The menu is for branches whose plan names none.
+
 **Announce at start:** "I'm using the finishing-a-development-branch skill to complete this work."
 
 ## Step 1: Verify Tests
