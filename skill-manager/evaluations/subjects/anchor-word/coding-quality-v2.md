@@ -45,6 +45,7 @@ When coding other types of applications, such as scripts, data pipelines, framew
 - Name variables by the role they play in the current scope.
 - Name fields by what they hold.
 - Prefer code that a reader can understand quickly over clever compactness.
+- Keep lines within 120 characters, unless the project's formatter sets a different limit.
 
 ## Error handling
 - Handle errors explicitly and make failure modes clear.
@@ -55,12 +56,13 @@ When coding other types of applications, such as scripts, data pipelines, framew
 ## Fine-grained coding guidelines
 - Avoid shallow constructor wrapper functions - initialize directly instead. 
 - Avoid obvious performance or memory inefficiencies, but do not trade clarity for speculative micro-optimizations.
+- When an `if` has no `else` and its body is a single `return`, `continue`, `break` or `throw`, put it on one line without braces, as long as the statement fits within the line limit: `if (!inCorpusOrWordlist) return KnownWordVerdict.NotKnown;`, `if (sep.Length == 0) continue;`. Any other body, an `else`, or a nested `if` keeps the usual layout. Skip this where the language or its linter forbids it (e.g. Python).
 
 ## Comments
 
 - Do not emit introductory doc blocks on methods, classes, properties or enums — C# `<summary>`/`<param>`, JSDoc `/** … @param */`, Python docstrings, or the equivalent in any language. This is a rule, not a preference.
 - Do not comment an enum at all — neither the type nor its members, in any comment form. A reason worth keeping belongs on the code that acts on the values.
-- Keep a doc block only where it records something the signature cannot: a non-obvious reason, constraint, or reference to external authority. Prefer moving that reason into the code as a why-comment at the place it applies.
+- Keep a doc block only where it records something the signature cannot: a non-obvious reason or constraint. Prefer moving that reason into the code as a why-comment at the place it applies.
 - A docstring the runtime reads is behavior, not documentation, and stays — CLI help text (Typer, Click, argparse), MCP tool descriptions, and anything else surfaced to a user or a model at run time. If a consumer requires generated API reference documentation, raise it as a deviation rather than assuming the exception.
 
 ## Layer guidance
