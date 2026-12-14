@@ -1,6 +1,6 @@
 ---
 name: code-quality-review
-description: Review a finished code change against the repository's design-guidance document (coding-quality.md) with a fresh-context reviewer, then fix what has one correct resolution. Checks design and code quality, not correctness bugs. Use after every non-trivial code change, before reporting it done or committing it, at the end of each execution-plan milestone that changes production code or adds or rewrites tests, or when the user asks for a code quality review.
+description: Review a finished code change against the repository's design-guidance document (coding-quality.md) with a fresh-context reviewer, then fix what has one correct resolution. Checks design and code quality, not correctness bugs. Use after every non-trivial code change, before reporting it done or committing it, at the end of each execution-plan milestone that changes production code or adds or rewrites tests, once over the whole branch at the end of an execution plan, or when the user asks for a code quality review.
 ---
 
 # Code Quality Review
@@ -18,6 +18,13 @@ reporting it done or committing it. In an execution plan, run it at the end of
 each milestone that changes production code or adds or rewrites tests, before
 the milestone's validation gate, so the gate also covers the review's fixes.
 
+At the end of an execution plan, run it once more over the whole branch, before
+the closing milestone's validation gate: its change is the branch's full diff
+against the default branch, in every repository the branch spans, given to one
+reviewer. Some problems show only there, such as one responsibility spread over
+code added in different milestones, or an interface that no caller ends up
+substituting.
+
 A change is non-trivial when it creates, splits, merges, moves, or redefines a
 responsibility. That includes a change that:
 
@@ -34,11 +41,21 @@ a one-line test fix whose intent is unchanged, and a localized fix inside one
 function that leaves its signature unchanged. If unsure, about 50 or more changed production lines across
 two or more files means run. When still unsure, run.
 
+## Delegated work
+
+When a subagent wrote the change, the session that delegated it runs this
+skill: it starts the reviewer, triages the findings, and records the report. The
+executor's brief does not ask it to review its own work, because its author
+would then decide which findings to fix, decline, or treat as settled. Fixes go
+back to the executor or are made by the delegating session.
+
 ## Workflow
 
 1. Collect the review input:
+   - the scope: one change, or the whole branch;
    - the change: the base commit it started from, so the reviewer can read
-     `git diff <base>` (uncommitted work plus the change's commits);
+     `git diff <base>` (uncommitted work plus the change's commits); for the
+     whole branch, the merge base with the default branch in each repository;
    - the touched production and test files;
    - one paragraph on what the change is for. State the goal, not the design
      rationale: the reviewer judges the code as a new reader would;
@@ -79,7 +96,7 @@ Keep the report short:
 - Fixed: one line per fix.
 - Needs your decision: the question, the options, and a recommendation.
 - Declined: the finding and why it is wrong.
-- Clean: the areas the reviewer found nothing in.
+- Clean: the sections the reviewer found nothing in.
 - Reviewer: fresh context, or inline with the reason.
 
 Include the report in the completion report. In an execution plan, record it in

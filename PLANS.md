@@ -97,7 +97,7 @@ Every ExecPlan must include a `Skill Gates` section that lists which skills or e
 The section must cover both planning-time and execution-time work:
 
 * Planning gates: `plan-review` before each sign-off request, plus skills or guidance used before the plan records design decisions such as architecture, module boundaries, public interfaces, state ownership, refactoring strategy, test strategy, build or dependency changes, observability, error handling, security boundaries, frontend behavior, or documentation updates.
-* Execution gates: `code-quality-review` at the end of each milestone that changes production code or adds or rewrites tests, before its validation gate, `testing-discipline` before writing or repairing tests, plus skills or guidance required before implementation, tests, refactors, API changes, build changes, documentation updates, architecture changes, or completion review.
+* Execution gates: `code-quality-review` at each point its "When to run" section lists, `testing-discipline` before writing or repairing tests, plus skills or guidance required before implementation, tests, refactors, API changes, build changes, documentation updates, architecture changes, or completion review.
 * Availability: any expected skill that is unavailable in the current environment, plus the fallback guidance used instead.
 
 Update this section when the plan changes scope or discovers new work that triggers additional skills.
@@ -139,7 +139,7 @@ Planning-time gates:
 
 Execution-time gates:
 
-- code-quality-review: at the end of each milestone that changes production code or adds or rewrites tests, before its validation gate
+- code-quality-review: at each point its "When to run" section lists; <the milestones it runs at, and the closing milestone for the whole branch>
 - testing-discipline: before writing or repairing tests
 - <Skill or guidance>: <when it must be used during implementation>
 

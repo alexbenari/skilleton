@@ -41,6 +41,9 @@ Then ask the user with `AskUserQuestion`, one question each, each with a recomme
 3. **Review effort** — the `code-review` skill's level. Recommend `xhigh` before a PR (recall-oriented: it
    may report uncertain findings, which triage filters); `high` for a routine pass; `max` only on request.
    Lower levels report fewer, high-confidence findings.
+4. **Extra focus** for the reviewers. Recommend none. An answer goes into the reviewer brief beside the two
+   standing passes (correctness through `code-review`, then the project's design guidance); where it
+   narrows the review, for example to correctness only, it overrides them.
 
 Repeat the answers back in one line before spawning anything.
 
@@ -63,9 +66,19 @@ Repeat the answers back in one line before spawning anything.
     Run the built-in code review: invoke the Skill tool with skill "code-review" and args
     "<head ref> <effort level> --max-findings all". The comparison base is <base ref>; if the skill
     reviews against a different base, say so and restrict your findings to
-    `git -C <path> diff <base sha>...<head sha>`. Whatever the skill's own reporting step does, your
-    final message is the deliverable. Start it with the scope you actually reviewed (base sha, head
-    sha, the files), then every finding, most severe first:
+    `git -C <path> diff <base sha>...<head sha>`.
+
+    Then make a second pass over the same diff against <its design guidance, e.g. coding-quality.md>:
+    follow steps 1 to 5 of the code-quality-review skill's reviewer brief (<path to its
+    reviewer-brief.md>) with the whole branch as the scope. <Without that skill: go through the design
+    guidance section by section.> Report its findings with the skill's, in the format below, marked
+    (quality), and after them one line per section of the guidance: clean, its findings, or n/a.
+
+    <Only if the user gave an extra focus: "Extra focus from the user: <their words>. Where it narrows the
+    review, it overrides the two passes above.">
+
+    Whatever the skill's own reporting step does, your final message is the deliverable. Start it with the
+    scope you actually reviewed (base sha, head sha, the files), then every finding, most severe first:
 
       - location: file and symbol (method, type, field) — not a line number
       - category (correctness, algorithm, efficiency, error handling, reuse, simplification,
@@ -82,7 +95,7 @@ Repeat the answers back in one line before spawning anything.
   project's handoff or notes folder; `docs/handoffs/` if it has none): each finding with its location
   (symbol, not line), category, severity, problem, a concrete example or failure scenario, the
   consequence, a proposed fix, and the reviewer's verdict (confirmed / plausible). Keep the reviewers'
-  "considered and dropped" list. Commit it.
+  "considered and dropped" lists and their section lists. Commit it.
 
 ## Phase 2 — Triage with the user, finding by finding
 
