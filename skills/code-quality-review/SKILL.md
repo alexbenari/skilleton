@@ -59,6 +59,19 @@ back to the executor or are made by the delegating session.
    - the touched production and test files;
    - one paragraph on what the change is for. State the goal, not the design
      rationale: the reviewer judges the code as a new reader would;
+   - the names: for each repository, the output of
+     `python <this skill's folder>/names_list.py --repo <repository>
+     --base <base commit>` (add `--head <ref>` to list a ref instead of the
+     working tree). It lists every type, method, property, field, constant and
+     enum member whose declaration the change added or altered, each with its
+     declaration and one call site, without bodies, and leaves out locals,
+     constructors and test methods. It reads C#, TypeScript, JavaScript and Vue
+     components (functions, classes, top-level constants, and a component's
+     props, data, computed values and methods): for a file it reports as not
+     covered, add the names by hand in the same shape. It needs the Python
+     packages in the skill's `requirements.txt`, and says so when they are
+     missing. The reviewer reads this list before the code, so it says what
+     each name tells a reader who has only the name;
    - the path of `coding-quality.md`, of each guidance document it delegates
      touched code to, and of `docs/agent-docs/agent-architecture-map.md` if it
      exists.
@@ -83,6 +96,16 @@ back to the executor or are made by the delegating session.
      changing behavior, or departing from a signed-off spec or plan.
    - Decline it only when it is wrong, with a one-line reason. Inconvenience is
      not a reason.
+   - A naming finding is never fixed just because it was reported. The reviewer
+     does not know the domain or the terms the rest of the codebase uses, and
+     the author tends to agree. Answer each one: check in the code whether what
+     the finding says about the name is true, then either rename, or decline
+     with the reason the name is right, for example that it is the domain's
+     term, that it names a different concept from the one the reviewer took it
+     for, or that the enclosing class already says the rest. When the finding
+     asks whether two names mean the same concept, answer the question first.
+     List every naming finding in the report with its answer, declined ones
+     included, so the user can overrule either way.
 5. Re-run the builds and tests that cover the fixed code. If a fix itself moved
    a responsibility, review the fix again.
 6. If the project has impeccable installed and the change is a UX change, also have
@@ -96,6 +119,8 @@ Keep the report short:
 - Fixed: one line per fix.
 - Needs your decision: the question, the options, and a recommendation.
 - Declined: the finding and why it is wrong.
+- Names: one line per naming finding: the name, renamed to what or kept, and
+  the reason.
 - Clean: the sections the reviewer found nothing in.
 - Reviewer: fresh context, or inline with the reason.
 

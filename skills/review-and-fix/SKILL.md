@@ -69,10 +69,12 @@ Repeat the answers back in one line before spawning anything.
     `git -C <path> diff <base sha>...<head sha>`.
 
     Then make a second pass over the same diff against <its design guidance, e.g. coding-quality.md>:
-    follow steps 1 to 5 of the code-quality-review skill's reviewer brief (<path to its
-    reviewer-brief.md>) with the whole branch as the scope. <Without that skill: go through the design
-    guidance section by section.> Report its findings with the skill's, in the format below, marked
-    (quality), and after them one line per section of the guidance: clean, its findings, or n/a.
+    follow steps 1, 2 and 4 to 6 of the code-quality-review skill's reviewer brief (<path to its
+    reviewer-brief.md>) with the whole branch as the scope. Skip its step 3 and the comparison with it
+    in step 4: they need the names read before the code, and you have already read the diff; a separate
+    reviewer does them. <Without that skill: go through the design guidance section by section.> Report
+    its findings with the skill's, in the format below, marked (quality), and after them one line per
+    section of the guidance: clean, its findings, or n/a.
 
     <Only if the user gave an extra focus: "Extra focus from the user: <their words>. Where it narrows the
     review, it overrides the two passes above.">
@@ -91,11 +93,43 @@ Repeat the answers back in one line before spawning anything.
 
     End with what you considered and dropped, one line each with the reason.
 - Verify each report's scope before reading its findings: base and head shas, files covered.
+- Spawn **one names reviewer per repository**, in parallel with the reviewers above and on the same
+  `model`. It is a separate agent because it must read the names before the code, and the reviewer above
+  reads the whole diff first. Build its names list with the code-quality-review skill's script,
+  `python <that skill's folder>/names_list.py --repo <path> --base <base sha> --head <head sha>`: every
+  declaration the branch adds or alters, each with one call site, without bodies. It reads C#,
+  TypeScript, JavaScript and Vue components; for a file it reports as not covered, add the names by hand.
+  Its brief:
+
+    You are reviewing the names a branch adds to <repository>, at <head ref> (<head sha>) against
+    <base ref> (<base sha>), in the checkout <path> (already at the head ref). Do not edit, commit, push
+    or switch branches.
+
+    Read the naming rules of <its design guidance, e.g. coding-quality.md, section "Naming and code
+    shape">: they are your standard.
+
+    Then follow steps 3 and 4 of <path to the code-quality-review skill's reviewer-brief.md>. The Names
+    input is the list below, and the change is `git -C <path> diff <base sha>...<head sha>`. Write your
+    line for each name before you open the diff or any file. Report naming findings only.
+
+    <the names list>
+
+    Your final message is the deliverable. Start it with the scope you reviewed (base sha, head sha, the
+    files), then every finding:
+
+      - location: file and symbol
+      - what you took the name to mean before reading the code, or "could not say"
+      - what the code does, or which rule of the section the name breaks
+      - a proposed name, or the question to the author when two names may or may not be one concept
+      - your verdict: confirmed (you read the code it names) or plausible
+
 - Write the merged findings to a dated note, `<handoff folder>/<date>-<branch>-review-findings.md` (the
   project's handoff or notes folder; `docs/handoffs/` if it has none): each finding with its location
   (symbol, not line), category, severity, problem, a concrete example or failure scenario, the
   consequence, a proposed fix, and the reviewer's verdict (confirmed / plausible). Keep the reviewers'
-  "considered and dropped" lists and their section lists. Commit it.
+  "considered and dropped" lists and their section lists. Put the names reviewers' findings in a section
+  of their own, since they have no severity to order them by; where another reviewer flagged the same
+  symbol, merge the two under that symbol. Commit it.
 
 ## Phase 2 — Triage with the user, finding by finding
 
@@ -106,6 +140,18 @@ Repeat the answers back in one line before spawning anything.
 - Present each finding as **problem and consequence, proposed fix and alternatives, recommendation**.
   The user decides: fix, accept, drop, or split off. Pre-existing bugs and unrelated issues leave the
   branch: their own branch from the default branch and PR, or a task of their own.
+- **Naming findings are triaged together, as one table, after every other finding is decided**: the name,
+  the complaint, the proposed name, and your own answer. First take out each name on code that an approved
+  fix will remove, move or reshape: list it under the table with that fix's number, and name what replaces
+  it in that fix's task. For the answer, check in the code whether what the finding says about the name is
+  true, then agree or push back with a reason (the domain's term, a different concept from the one the
+  reviewer took it for, the enclosing class already says the rest). If an earlier `code-quality-review`
+  on this branch already questioned the name and it was kept, say so with that reason (the plan's
+  `Progress` entries hold those reports). Write your answers into the
+  findings file before asking: a column beside the reviewer's proposal, marked where the two differ (a keep,
+  or another name). The user reads that file, and an approval of "the rest" covers what it shows. The user
+  decides each: rename, keep, or another name. Nothing is renamed because a reviewer asked, and nothing is
+  kept or named otherwise because you answered so.
 - Settle design questions here, not in the plan: type sketches, dependency direction, version moves.
 - Record each decision as it is made (it goes into the plan's Decision Log).
 
@@ -121,6 +167,10 @@ Beyond `PLANS.md`'s sections it must hold:
   it. A task that changes the measurement baseline (a dependency bump, say) lands first, measured alone.
 - **Executor model per task**, by how hard the result is to check: mechanical and test-checked → Haiku or
   Sonnet; design-heavy, cross-repository or public-API → Opus.
+- **The approved renames as one task per repository**, apart from the behaviour fixes, with "no output change"
+  as its expected outcome and a mechanical-tier executor. It depends on every task that touches the same
+  files, so it runs after them: a rename spreads over many files and would conflict with a parallel fix.
+  A renamed public member that another repository uses puts both repositories in one task.
 - **Expected outcome per task**: "no output change", or the exact change expected and how it is checked.
 - The worktree layout, the measurement protocol, the merge procedure (below), and the pushes the plan
   makes (`PLANS.md`: only pushes a milestone names happen): typically task branches for remote builds,

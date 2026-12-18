@@ -37,15 +37,18 @@ When coding other types of applications, such as scripts, data pipelines, framew
 - More than three parameters often signal missing structure, confused ownership, or weak boundaries. Look for the missing concept before adding another parameter.
 
 ## Naming and code shape
-- Name classes and modules by responsibility, not by implementation details.
-- Interface names should start with "I". E.g. IAppSurface, not AppSurface.
+- Name classes and modules by responsibility. Where several share one, such as implementations of an interface, name each by what sets it apart from the others.
+- Name methods by what they accomplish.
+- Name variables and parameters by the role they play in the current scope.
+- Name fields by what they hold.
+- Use one word for one concept everywhere, and a different word for a different or narrower concept.
+- Make a name specific within its scope: no sibling could carry it equally well. It need not repeat what the enclosing class already says.
+- A name must be understandable where it is declared. It does not refer to the caller's situation, to the time it was written, or to information outside the codebase: the spec, the session with the user, documentation. When the reason for a check, branch, method or constant comes from such a source, the name states the reason itself.
 - When a responsibility changes materially, rename the class or module to match it.
 - Files that contain a single primary class should be named after that class.
-- Name methods by what they accomplish, not how they do it.
-- Name variables by the role they play in the current scope.
-- Name fields by what they hold.
-- Prefer code that a reader can understand quickly over clever compactness.
+- Interface names should start with "I". E.g. IAppSurface, not AppSurface.
 - Keep lines within 120 characters, unless the project's formatter sets a different limit.
+- Prefer code that a reader can understand quickly over clever compactness.
 
 ## Error handling
 - Handle errors explicitly and make failure modes clear.
