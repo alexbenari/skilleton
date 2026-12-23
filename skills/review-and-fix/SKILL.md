@@ -64,8 +64,9 @@ Repeat the answers back in one line before spawning anything.
     and the architecture the code must follow.
 
     Run the built-in code review: invoke the Skill tool with skill "code-review" and args
-    "<head ref> <effort level> --max-findings all". The comparison base is <base ref>; if the skill
-    reviews against a different base, say so and restrict your findings to
+    "<effort level> --max-findings all --include-nits --include-pre-existing <path>, range
+    <base sha>...<head sha>". Without the path it runs in the session's own folder, which may be another
+    repository. If it still covers another repository or range, say so and restrict your findings to
     `git -C <path> diff <base sha>...<head sha>`.
 
     Then make a second pass over the same diff against <its design guidance, e.g. coding-quality.md>:
