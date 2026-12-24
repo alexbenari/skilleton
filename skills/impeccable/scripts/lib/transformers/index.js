@@ -12,8 +12,16 @@ export const transformAgents = createTransformer(PROVIDERS.agents);
 export const transformGitHub = createTransformer(PROVIDERS.github);
 export const transformKiro = createTransformer(PROVIDERS.kiro);
 export const transformOpenCode = createTransformer(PROVIDERS.opencode);
+export const transformOmp = createTransformer(PROVIDERS.omp);
 export const transformPi = createTransformer(PROVIDERS.pi);
 export const transformQoder = createTransformer(PROVIDERS.qoder);
 export const transformRovoDev = createTransformer(PROVIDERS['rovo-dev']);
+export const transformVibe = createTransformer(PROVIDERS.vibe);
+export const transformGrok = createTransformer(PROVIDERS.grok);
+export const transformAntigravity = createTransformer(PROVIDERS.antigravity);
+export const transformHermes = createTransformer(PROVIDERS.hermes);
+export const transformDevin = createTransformer(PROVIDERS.devin);
+export const transformMuse = createTransformer(PROVIDERS.muse);
+export const transformVeto = createTransformer(PROVIDERS.veto);
 
 export { createTransformer, PROVIDERS };

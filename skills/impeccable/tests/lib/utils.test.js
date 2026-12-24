@@ -10,7 +10,8 @@ import {
   writeFile,
   generateYamlFrontmatter,
   readPatterns,
-  replacePlaceholders
+  replacePlaceholders,
+  replaceScriptProviderMarker,
 } from '../../scripts/lib/utils.js';
 
 // Temporary test directory
@@ -159,6 +160,15 @@ describe('generateYamlFrontmatter', () => {
 
     const result = generateYamlFrontmatter(data);
     expect(result).toContain('user-invocable: true');
+  });
+
+  test('should generate nested metadata', () => {
+    const result = generateYamlFrontmatter({
+      name: 'test',
+      metadata: { version: '1.2.3' },
+    });
+
+    expect(result).toContain('metadata:\n  version: 1.2.3');
   });
 
   test('should roundtrip: generate and parse back', () => {
@@ -489,6 +499,25 @@ Impeccable design instructions.`;
     expect(skills[0].references[0].name).toBe('typography');
   });
 
+  test('should read nested skill script files with portable relative names', () => {
+    const skillDir = path.join(testRootDir, 'skill');
+    ensureDir(skillDir);
+    fs.writeFileSync(path.join(skillDir, 'SKILL.src.md'), '---\nname: test-skill\n---\nBody');
+
+    const scriptsDir = path.join(skillDir, 'scripts');
+    ensureDir(path.join(scriptsDir, 'live'));
+    fs.writeFileSync(path.join(scriptsDir, 'context.mjs'), 'export const context = true;\n');
+    fs.writeFileSync(path.join(scriptsDir, 'live/session-store.mjs'), 'export const nested = true;\n');
+    fs.writeFileSync(path.join(scriptsDir, 'config.json'), '{"local":true}\n');
+
+    const { skills } = readSourceFiles(testRootDir);
+    const scripts = skills[0].scripts;
+    const scriptNames = scripts.map(script => script.name).sort();
+
+    expect(scriptNames).toEqual(['context.mjs', 'live/session-store.mjs']);
+    expect(scripts.find(script => script.name === 'live/session-store.mjs').content).toContain('nested = true');
+  });
+
   test('should handle missing skill directory', () => {
     const { skills } = readSourceFiles(testRootDir);
     expect(skills).toEqual([]);
@@ -591,10 +620,10 @@ describe('replacePlaceholders', () => {
 
   test('should replace {{ask_instruction}} with provider-specific value', () => {
     const result = replacePlaceholders('{{ask_instruction}}', 'claude-code');
-    expect(result).toBe('STOP and call the AskUserQuestion tool to clarify.');
+    expect(result).toBe('Ask with the AskUserQuestion tool and wait for the answer before continuing.');
 
     const cursorResult = replacePlaceholders('{{ask_instruction}}', 'cursor');
-    expect(cursorResult).toBe('ask the user directly to clarify what you cannot infer.');
+    expect(cursorResult).toBe('Ask the user directly to clarify what you cannot infer.');
   });
 
   test('should replace {{available_commands}} with command list', () => {
@@ -623,7 +652,7 @@ describe('replacePlaceholders', () => {
 
   test('should replace multiple placeholders in the same string', () => {
     const result = replacePlaceholders('{{model}} uses {{config_file}} and {{ask_instruction}}', 'claude-code');
-    expect(result).toBe('Claude uses CLAUDE.md and STOP and call the AskUserQuestion tool to clarify.');
+    expect(result).toBe('Claude uses CLAUDE.md and Ask with the AskUserQuestion tool and wait for the answer before continuing.');
   });
 
   test('should replace multiple occurrences of the same placeholder', () => {
@@ -635,5 +664,42 @@ describe('replacePlaceholders', () => {
     const result = replacePlaceholders('{{model}} {{config_file}}', 'unknown-provider');
     expect(result).toBe('the model .cursorrules');
   });
+
+  test('should replace Codex command invocations without rewriting paths', () => {
+    const source = [
+      'Run /impeccable audit.',
+      'Use `/impeccable polish` next.',
+      '.github/hooks/impeccable.json',
+      '.codex/skills/impeccable/scripts/context.mjs',
+      'https://example.com/impeccable',
+    ].join('\n');
+
+    const result = replacePlaceholders(source, 'codex', [], ['impeccable']);
+
+    expect(result).toContain('Run $impeccable audit.');
+    expect(result).toContain('Use `$impeccable polish` next.');
+    expect(result).toContain('.github/hooks/impeccable.json');
+    expect(result).toContain('.codex/skills/impeccable/scripts/context.mjs');
+    expect(result).toContain('https://example.com/impeccable');
+  });
 });
 
+describe('replaceScriptProviderMarker', () => {
+  test('renders only the explicit provider declarations', () => {
+    const source = [
+      "export const IMPECCABLE_COMMAND_PREFIX = '/'; // @impeccable-provider-command-prefix",
+      "export const IMPECCABLE_PROVIDER_ID = 'source'; // @impeccable-provider-id",
+      'const regex = /impeccable\\b/gi;',
+      "const runtime = '/src/lib/impeccable/__runtime.js';",
+      "const text = 'Run /impeccable audit';",
+    ].join('\n');
+
+    const result = replaceScriptProviderMarker(source, 'codex', 'agents');
+
+    expect(result).toContain('export const IMPECCABLE_COMMAND_PREFIX = "$";');
+    expect(result).toContain('export const IMPECCABLE_PROVIDER_ID = "agents";');
+    expect(result).toContain('const regex = /impeccable\\b/gi;');
+    expect(result).toContain("const runtime = '/src/lib/impeccable/__runtime.js';");
+    expect(result).toContain("const text = 'Run /impeccable audit';");
+  });
+});

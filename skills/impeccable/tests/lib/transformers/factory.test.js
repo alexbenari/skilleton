@@ -45,6 +45,18 @@ describe('createTransformer factory', () => {
     expect(parsed.body).toBe('Body.');
   });
 
+  test('descriptionKey swaps in a provider description, falling back to the shared one', () => {
+    const transform = createTransformer({ ...baseConfig, descriptionKey: 'claudeCodeDescription' });
+    transform([
+      { name: 'own', description: 'Shared text', claudeCodeDescription: 'Short text', body: 'Body.' },
+      { name: 'shared', description: 'Shared text', claudeCodeDescription: '', body: 'Body.' },
+    ], TEST_DIR);
+    const read = (n) => parseFrontmatter(fs.readFileSync(path.join(TEST_DIR, `cursor/.test/skills/${n}/SKILL.md`), 'utf-8')).frontmatter;
+    expect(read('own').description).toBe('Short text');
+    expect(read('shared').description).toBe('Shared text');
+    expect(read('own')).not.toHaveProperty('claude-code-description');
+  });
+
   test('should only emit allowlisted fields', () => {
     const config = { ...baseConfig, frontmatterFields: ['license'] };
     const transform = createTransformer(config);
@@ -148,6 +160,46 @@ describe('createTransformer factory', () => {
     expect(fs.existsSync(path.join(TEST_DIR, 'cursor/.test/skills/test/reference/ref2.md'))).toBe(true);
     const ref1 = fs.readFileSync(path.join(TEST_DIR, 'cursor/.test/skills/test/reference/ref1.md'), 'utf-8');
     expect(ref1).toBe('Reference 1 content');
+  });
+
+  test('should render the explicit script provider marker without rewriting executable code', () => {
+    const config = {
+      ...baseConfig,
+      provider: 'codex',
+      placeholderProvider: 'codex',
+    };
+    const transform = createTransformer(config);
+    const skills = [{
+      name: 'impeccable',
+      description: 'Test',
+      body: 'Body',
+      scripts: [{
+        name: 'example.mjs',
+        content: [
+          "export const IMPECCABLE_COMMAND_PREFIX = '/'; // @impeccable-provider-command-prefix",
+          "export const IMPECCABLE_PROVIDER_ID = 'source'; // @impeccable-provider-id",
+          'const command = `${IMPECCABLE_COMMAND_PREFIX}impeccable polish`;',
+          'const hint = "Run /impeccable audit";',
+          'const hook = ".github/hooks/impeccable.json";',
+          'const runtime = "/src/lib/impeccable/__runtime.js";',
+          'const regex = /impeccable\\b/gi;',
+        ].join('\n'),
+      }],
+    }];
+
+    transform(skills, TEST_DIR);
+
+    const script = fs.readFileSync(
+      path.join(TEST_DIR, 'codex/.test/skills/impeccable/scripts/example.mjs'),
+      'utf-8',
+    );
+    expect(script).toContain('IMPECCABLE_COMMAND_PREFIX = "$"');
+    expect(script).toContain('IMPECCABLE_PROVIDER_ID = "codex"');
+    expect(script).toContain('`${IMPECCABLE_COMMAND_PREFIX}impeccable polish`');
+    expect(script).toContain('"Run /impeccable audit"');
+    expect(script).toContain('".github/hooks/impeccable.json"');
+    expect(script).toContain('"/src/lib/impeccable/__runtime.js"');
+    expect(script).toContain('/impeccable\\b/gi');
   });
 
   test('should clean existing directory before writing', () => {

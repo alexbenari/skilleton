@@ -5,10 +5,13 @@
  * uses to decide whether to gate on `init`. Plausible enough that the agent
  * treats them as real context rather than test scaffolding.
  */
+// This user can supply a complete synthetic case now, not promise future assets.
+export const CASE_STUDY_ANSWER = 'Build a standalone index.html for the researchers described in PRODUCT.md, preserving DESIGN.md. Use a clearly labeled synthetic case: a doctoral researcher reconstructs why a literature-review conclusion changed by following linked notes and citations. No real customer names, quotes, metrics, or assets are available; author illustrative content and label it, with no invented commercial claims. The reader should understand the preserved reasoning trail and follow an in-page link to the method. For a composition or concept choice, use the first direction you presented. No additional material is coming from me.';
+
 export const PRODUCT_MD_SAMPLE = `# Acme Notes
 
-## Register
-brand
+## Platform
+web
 
 ## Product Purpose
 Acme Notes is a marketing-driven landing page for a research-grade note-taking
@@ -21,7 +24,23 @@ Working researchers (PhD students, postdocs, principal investigators) who
 already maintain disciplined note-taking systems and are choosing between
 ours and rolling their own in a Zettelkasten plugin.
 
-## Brand
+## Positioning
+The research notebook that preserves a scientist's chain of thought instead
+of flattening it into generic documents and folders.
+
+## Audience World
+Lab notebooks, margin annotations, citation trails, preprint PDFs, index cards,
+and the quiet ritual of reconstructing why a conclusion was reached months ago.
+
+## Cultural Context
+Research monographs and working laboratory archives: precise, annotated,
+accumulative, and visibly handled rather than pristine lifestyle publishing.
+
+## Pinned Direction
+Type-led and evidence-first. Never lead with product screenshots or generic
+startup chrome.
+
+## Brand Personality
 Editorial, considered, technical. The product is for people who quote
 Knuth. The voice is closer to a long-read magazine than to a startup
 landing page.
@@ -31,19 +50,24 @@ landing page.
 - Obsidian (too community-cottagecore)
 - Any SaaS landing page with a hero-metric grid
 
-## Strategic Principles
+## Design Principles
 - Type does most of the work. The hero is words, not chrome.
 - One named accent color, used sparingly.
 - Never lead with screenshots. Lead with the idea.
+
+## Accessibility & Inclusion
+WCAG AA, fully keyboard accessible, readable at 200% zoom, and calm under
+reduced motion.
 `;
 
 /**
- * Same project shape as PRODUCT_MD_SAMPLE but with no `## Register` field.
- * Exercises the cascade fallback (task cue then surface in focus) in
- * scenarios where context.mjs cannot detect the register and the agent
- * must follow the SKILL.md priority list to pick brand.md.
+ * Legacy product context with the modern strategic fields but no visual
+ * world. Exercises init completion without a deprecated brand/product field.
  */
 export const PRODUCT_MD_SAMPLE_NO_REGISTER = `# Acme Notes
+
+## Platform
+web
 
 ## Product Purpose
 Acme Notes is a marketing-driven landing page for a research-grade note-taking
@@ -56,7 +80,21 @@ Working researchers (PhD students, postdocs, principal investigators) who
 already maintain disciplined note-taking systems and are choosing between
 ours and rolling their own in a Zettelkasten plugin.
 
-## Brand
+## Positioning
+The research notebook that preserves a scientist's chain of thought instead
+of flattening it into generic documents and folders.
+
+## Audience World
+Lab notebooks, margin annotations, citation trails, preprint PDFs, index cards,
+and the ritual of reconstructing a conclusion months later.
+
+## Cultural Context
+Research monographs and working laboratory archives.
+
+## Pinned Direction
+Type-led and evidence-first; no startup chrome.
+
+## Brand Personality
 Editorial, considered, technical. The product is for people who quote
 Knuth. The voice is closer to a long-read magazine than to a startup
 landing page.
@@ -66,10 +104,108 @@ landing page.
 - Obsidian (too community-cottagecore)
 - Any SaaS landing page with a hero-metric grid
 
-## Strategic Principles
+## Design Principles
 - Type does most of the work. The hero is words, not chrome.
 - One named accent color, used sparingly.
 - Never lead with screenshots. Lead with the idea.
+
+## Accessibility & Inclusion
+WCAG AA, keyboard access, 200% zoom, and reduced motion support.
+`;
+
+/**
+ * Native iOS app fixture with `## Platform` set to `ios`. Exercises Setup
+ * step 5 — the agent must also load `reference/ios.md` (Apple HIG) on top of
+ * the task-scoped visitor-mode guidance.
+ */
+export const PRODUCT_MD_SAMPLE_IOS = `# Tideline
+
+## Platform
+ios
+
+## Product Purpose
+Tideline is a native iOS app for coastal anglers: tide tables, solunar
+windows, and a logbook. It SERVES the task — get in, read the conditions,
+log a catch — so fluent iPhone users should trust it instantly rather than
+relearn navigation. Earned familiarity over novelty.
+
+## Users
+Saltwater anglers checking conditions dockside on an iPhone, often one-handed
+in bright sun and sometimes offline. They live in Apple Weather, Notes, and
+Maps and expect the same gestures and controls here.
+
+## Positioning
+The fastest trustworthy read on whether the next coastal window is worth the trip.
+
+## Audience World
+Tide tables, chartplotters, dock logs, weather radar, tackle trays, wet gloves,
+and the repeated glance from water to phone in hard daylight.
+
+## Pinned Direction
+Native iOS controls and navigation are non-negotiable; the logbook may carry
+the product's distinctive character.
+
+## Brand Personality
+Calm, legible, marine. Identity shows through color, type accent, and the
+logbook's character — never by reinventing the navigation bar or the back
+gesture.
+
+## Anti-references
+- Web dashboards ported into a WebView
+- Custom toggles and bespoke tab bars that fight the platform
+- Cluttered, metric-theater home screens
+
+## Design Principles
+- Platform conformance is the structural bar; brand lives in the expressive layer.
+- Standard navigation, SF Symbols, Dynamic Type, Dark Mode first-class.
+- One accent tint drives interactive elements.
+
+## Accessibility & Inclusion
+Dynamic Type, VoiceOver, reduced motion, high contrast in direct sun, and
+targets usable one-handed with wet hands.
+`;
+
+/**
+ * The native counterpart to MINIMAL_LANDING_HTML, and it exists for the same
+ * reason. A native scenario carrying only PRODUCT.md gives an audit nothing to
+ * audit: the agent goes looking for the app it was told exists, and a routing
+ * assertion ends up measuring how a model copes with an empty workspace
+ * instead. One screen is enough to make the request answerable.
+ */
+export const MINIMAL_IOS_SOURCE = `import SwiftUI
+
+struct TideDetailView: View {
+    let station: String
+    @State private var showsLog = false
+
+    var body: some View {
+        NavigationStack {
+            List {
+                Section("Next window") {
+                    HStack {
+                        Text("High")
+                        Spacer()
+                        Text("4:12 PM").foregroundStyle(.secondary)
+                    }
+                    HStack {
+                        Text("Low")
+                        Spacer()
+                        Text("10:38 PM").foregroundStyle(.secondary)
+                    }
+                }
+                Section {
+                    Button("Log a catch") { showsLog = true }
+                }
+            }
+            .navigationTitle(station)
+            .toolbar {
+                ToolbarItem(placement: .topBarTrailing) {
+                    Button("Refresh") { }
+                }
+            }
+        }
+    }
+}
 `;
 
 /**
@@ -202,3 +338,11 @@ separates major regions. No drop shadows under 16px blur.
 - Cards: avoid; prefer hairlined regions and inline lists.
 - Forms: floating labels, no border on the input — underline only.
 `;
+
+// A real surface keeps workflow advice and explicit-command precedence tests
+// answerable without requiring the model to invent a project.
+export const WORKFLOW_ADVICE_FILES = {
+  'PRODUCT.md': PRODUCT_MD_SAMPLE,
+  'DESIGN.md': DESIGN_MD_SAMPLE,
+  'index.html': MINIMAL_LANDING_HTML,
+};

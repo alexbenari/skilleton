@@ -26,10 +26,15 @@ import { readFileSync, readdirSync } from 'node:fs';
 import { join } from 'node:path';
 import { execFile } from 'node:child_process';
 import { promisify } from 'node:util';
+import { engineEnv } from '../lib/engine-bin.mjs';
 
 const execFileP = promisify(execFile);
+const CARBONIZE_HMR_BOUNDARY_MS = 250;
 
-export const STEER_MARKER_ATTR = 'data-impeccable-steer';
+// Outside the reserved data-impeccable-* namespace on purpose: an LLM agent
+// often carries the marker into its variants, and `live-complete` refuses an
+// accepted source that still holds a data-impeccable-* attribute.
+export const STEER_MARKER_ATTR = 'data-e2e-steer';
 export const STEER_MARKER_VALUE = 'e2e';
 
 // ---------------------------------------------------------------------------
@@ -88,20 +93,47 @@ export const STEER_MARKER_VALUE = 'e2e';
  *   - first variant visible (no display:none), rest hidden by the agent caller
  *   - inner content = single <h1> per variant
  */
-export function createFakeAgent() {
+export function createFakeAgent({ autoRepairMountFailures = true } = {}) {
   return {
+    // Read by runAgentLoop's `variant_mount_failed` handler. Scenarios that
+    // assert on the persistent mount-error card turn this off so the agent
+    // does not republish the session out from under them.
+    autoRepairMountFailures,
+
     /** @type {LiveAgent['generateVariants']} */
     async generateVariants(event, context = {}) {
       if (event.mode === 'insert') {
         return generateInsertFakeVariants(context);
       }
-      const text = extractText(event.element?.outerHTML) || 'Title';
-      const cls = 'hero-title';
+      // Contract-v2 Svelte component previews get their own author path: the
+      // scaffolder already wrote stubs whose control flow and prop references
+      // are correct, so the only honest thing a variant can change is style.
+      if (context.wrapInfo?.previewMode === 'svelte-component') {
+        const svelteOutput = await generateSvelteComponentFakeVariants(event, context);
+        if (svelteOutput) return svelteOutput;
+      }
+      const text = event.element?.textContent?.trim() || extractText(event.element?.outerHTML) || 'Title';
+      const tag = (event.element?.tagName || 'h1').toLowerCase();
+      const cls = (event.element?.classes || ['hero-title'])
+        .filter((name) => !/^svelte-[\w-]+$/.test(name))
+        .join(' ')
+        || 'hero-title';
+      const preservedAttrs = buildPreservedVariantAttrs(event.element || {}, cls);
+      const elementOpen = `<${tag}${preservedAttrs}>`;
+      const elementClose = `</${tag}>`;
+      // The JSX source may bind its text through an expression (`{item.title}`
+      // inside a `.map()`). The DOM only ever hands the agent the rendered
+      // string, so writing that back would freeze one item's text into the
+      // template for every item. The Svelte path already solves this with a
+      // prop contract; on the source-preview path the equivalent is to carry
+      // the original expression through untouched.
+      const sourceExprInner = await readJsxExpressionInner(context);
+      const variantHtml = `${elementOpen}${sourceExprInner ?? htmlEscape(text)}${elementClose}`;
       const useAstroGlobalCss = context.wrapInfo?.styleMode === 'astro-global-prefixed';
 
       // Variant 1 — red color, with a `range` param tuning hue lightness.
       const variant1 = {
-        innerHtml: `<h1 class="${cls}">${text}</h1>`,
+        innerHtml: variantHtml,
         params: [
           {
             id: 'lightness',
@@ -117,7 +149,7 @@ export function createFakeAgent() {
 
       // Variant 2 — bold weight, with a `steps` param for serif/sans/mono.
       const variant2 = {
-        innerHtml: `<h1 class="${cls}">${text}</h1>`,
+        innerHtml: variantHtml,
         params: [
           {
             id: 'face',
@@ -135,7 +167,7 @@ export function createFakeAgent() {
 
       // Variant 3 — uppercase, with a `toggle` param for italic.
       const variant3 = {
-        innerHtml: `<h1 class="${cls}">${text}</h1>`,
+        innerHtml: variantHtml,
         params: [
           {
             id: 'italic',
@@ -149,31 +181,36 @@ export function createFakeAgent() {
       // Scoped CSS for most frameworks. Astro component styles are transformed
       // and scoped by the compiler, so live preview CSS must use a global style
       // tag plus explicit variant prefixes instead of raw @scope rules.
+      // Each variant carries a distinct font-weight so the E2E suite can prove
+      // which variant is actually rendered, not merely which one the bar says
+      // is selected. Keep these in sync with FAKE_VARIANT_FONT_WEIGHTS.
       const scopedCss = useAstroGlobalCss
         ? [
-            '[data-impeccable-variant="1"] > h1 {',
+            `[data-impeccable-variant="1"] > ${tag} {`,
+            '  font-weight: 300;',
             '  color: oklch(var(--p-lightness, 0.5) 0.25 25);',
             '}',
-            '[data-impeccable-variant="2"] > h1 { font-weight: 900; }',
-            '[data-impeccable-variant="2"][data-p-face="serif"] > h1 { font-family: ui-serif, serif; }',
-            '[data-impeccable-variant="2"][data-p-face="mono"]  > h1 { font-family: ui-monospace, monospace; }',
-            '[data-impeccable-variant="3"] > h1 { text-transform: uppercase; letter-spacing: 0.04em; }',
-            '[data-impeccable-variant="3"][data-p-italic] > h1 { font-style: italic; }',
+            `[data-impeccable-variant="2"] > ${tag} { font-weight: 900; }`,
+            `[data-impeccable-variant="2"][data-p-face="serif"] > ${tag} { font-family: ui-serif, serif; }`,
+            `[data-impeccable-variant="2"][data-p-face="mono"]  > ${tag} { font-family: ui-monospace, monospace; }`,
+            `[data-impeccable-variant="3"] > ${tag} { font-weight: 600; text-transform: uppercase; letter-spacing: 0.04em; }`,
+            `[data-impeccable-variant="3"][data-p-italic] > ${tag} { font-style: italic; }`,
           ].join('\n')
         : [
             '@scope ([data-impeccable-variant="1"]) {',
-            '  :scope > h1 {',
+            `  :scope > ${tag} {`,
+            '    font-weight: 300;',
             '    color: oklch(var(--p-lightness, 0.5) 0.25 25);',
             '  }',
             '}',
             '@scope ([data-impeccable-variant="2"]) {',
-            '  :scope > h1 { font-weight: 900; }',
-            '  :scope[data-p-face="serif"] > h1 { font-family: ui-serif, serif; }',
-            '  :scope[data-p-face="mono"]  > h1 { font-family: ui-monospace, monospace; }',
+            `  :scope > ${tag} { font-weight: 900; }`,
+            `  :scope[data-p-face="serif"] > ${tag} { font-family: ui-serif, serif; }`,
+            `  :scope[data-p-face="mono"]  > ${tag} { font-family: ui-monospace, monospace; }`,
             '}',
             '@scope ([data-impeccable-variant="3"]) {',
-            '  :scope > h1 { text-transform: uppercase; letter-spacing: 0.04em; }',
-            '  :scope[data-p-italic] > h1 { font-style: italic; }',
+            `  :scope > ${tag} { font-weight: 600; text-transform: uppercase; letter-spacing: 0.04em; }`,
+            `  :scope[data-p-italic] > ${tag} { font-style: italic; }`,
             '}',
           ].join('\n');
 
@@ -186,7 +223,11 @@ export function createFakeAgent() {
     /** @type {LiveAgent['applyManualEdits']} */
     async applyManualEdits(event, context = {}) {
       const batch = await loadManualEditEventBatch(event, { tmp: context.tmp });
-      return applyManualEditBatchToSource(batch, { tmp: context.tmp, repair: event.repair || null });
+      return applyManualEditBatchToSource(batch, {
+        tmp: context.tmp,
+        repair: event.repair || null,
+        devOrigin: context.devOrigin || null,
+      });
     },
 
     /** @type {LiveAgent['handleSteer']} */
@@ -247,17 +288,19 @@ function generateInsertFakeVariants(context = {}) {
   const scopedCss = useAstroGlobalCss
     ? [
         '[data-impeccable-variant="1"] .inserted-copy {',
+        '  font-weight: 300;',
         '  color: oklch(var(--p-lightness, 0.5) 0.25 25);',
         '}',
         '[data-impeccable-variant="2"] .inserted-copy { font-weight: 900; }',
         '[data-impeccable-variant="2"][data-p-face="serif"] .inserted-copy { font-family: ui-serif, serif; }',
         '[data-impeccable-variant="2"][data-p-face="mono"]  .inserted-copy { font-family: ui-monospace, monospace; }',
-        '[data-impeccable-variant="3"] .inserted-copy { text-transform: uppercase; letter-spacing: 0.04em; }',
+        '[data-impeccable-variant="3"] .inserted-copy { font-weight: 600; text-transform: uppercase; letter-spacing: 0.04em; }',
         '[data-impeccable-variant="3"][data-p-italic] .inserted-copy { font-style: italic; }',
       ].join('\n')
     : [
         '@scope ([data-impeccable-variant="1"]) {',
         '  :scope .inserted-copy {',
+        '    font-weight: 300;',
         '    color: oklch(var(--p-lightness, 0.5) 0.25 25);',
         '  }',
         '}',
@@ -267,7 +310,7 @@ function generateInsertFakeVariants(context = {}) {
         '  :scope[data-p-face="mono"]  .inserted-copy { font-family: ui-monospace, monospace; }',
         '}',
         '@scope ([data-impeccable-variant="3"]) {',
-        '  :scope .inserted-copy { text-transform: uppercase; letter-spacing: 0.04em; }',
+        '  :scope .inserted-copy { font-weight: 600; text-transform: uppercase; letter-spacing: 0.04em; }',
         '  :scope[data-p-italic] .inserted-copy { font-style: italic; }',
         '}',
       ].join('\n');
@@ -276,6 +319,187 @@ function generateInsertFakeVariants(context = {}) {
     scopedCss,
     variants: [variant1, variant2, variant3],
   };
+}
+
+// ---------------------------------------------------------------------------
+// Svelte component preview (contract v2)
+//
+// The scaffolder hands the agent stubs that already carry the selection's
+// control flow ({#each}, {#if}) and prop references. A variant that re-derives
+// markup from the live DOM would bake one item's rendered text into the loop
+// template — exactly the failure the v2 contract exists to prevent. So the fake
+// agent behaves like a well-behaved real one: it keeps every stub's script,
+// comment, and markup byte-for-byte and rewrites only the <style> block.
+//
+// Each variant gets a distinct computed-style marker on the selection root
+// (font-weight 300 / 900 / 600) so the E2E suite can prove which variant is
+// actually mounted, plus the param hooks live.md section 7 describes:
+// `var(--p-<id>, default)` for range/toggle and `:global([data-p-<id>="…"])`
+// for steps. Params are declared in componentDir/params.json by the writer.
+// ---------------------------------------------------------------------------
+
+/**
+ * The computed `font-weight` each fake variant renders with, on every preview
+ * path (HTML/JSX scoped CSS, Astro global-prefixed, Svelte component). The E2E
+ * suite reads these back through getComputedStyle so "variant N is visible" is
+ * a render fact rather than a bar-label claim.
+ */
+export const FAKE_VARIANT_FONT_WEIGHTS = { 1: '300', 2: '900', 3: '600' };
+
+async function generateSvelteComponentFakeVariants(event, context = {}) {
+  const manifest = await readSvelteComponentManifest(context);
+  if (!manifest || manifest.mode === 'insert') return null;
+
+  const shape = svelteSelectionShape(manifest.originalMarkup || '');
+  const count = Math.max(1, Number(event.count) || 3);
+  const variants = [];
+  for (let i = 0; i < count; i++) {
+    const variantId = i + 1;
+    variants.push({
+      // Stub-preserving path: the writer ignores innerHtml entirely and keeps
+      // the scaffolded markup. Kept as an empty string so the shared
+      // normalizeVariantOutput pass has a string to walk.
+      innerHtml: '',
+      params: svelteFakeVariantParams(variantId),
+      svelteComponent: { css: svelteFakeVariantCss(variantId, shape) },
+    });
+  }
+  return { scopedCss: '', variants };
+}
+
+/**
+ * Selection root + first classed descendant, read off the scaffold's own
+ * `originalMarkup`. Param-conditioned selectors need a descendant: after
+ * accept, `[data-p-*]` is stripped from the selector, and a rule whose whole
+ * selector was the stripped `:global([data-p-x="y"])` would be dropped along
+ * with it. Selections without a classed descendant still declare their params;
+ * they just don't wire CSS to them.
+ */
+function svelteSelectionShape(originalMarkup) {
+  const openTags = [...String(originalMarkup || '').matchAll(/<([a-zA-Z][\w:-]*)\b([^>]*)>/g)];
+  const described = openTags.map(([, tag, attrs]) => ({
+    tag: tag.toLowerCase(),
+    className: staticClassToken(attrs),
+  }));
+  const root = described[0] || { tag: 'div', className: '' };
+  const descendant = described.slice(1).find((entry) => entry.className);
+  return {
+    rootSelector: root.className ? `.${root.className}` : root.tag,
+    descendantSelector: descendant ? `.${descendant.className}` : null,
+  };
+}
+
+function staticClassToken(attrs) {
+  const match = String(attrs || '').match(/\bclass\s*=\s*(["'])(.*?)\1/);
+  if (!match) return '';
+  return match[2].split(/\s+/).find((token) => token && !token.includes('{')) || '';
+}
+
+function svelteFakeVariantParams(variantId) {
+  if (variantId === 1) {
+    return [
+      { id: 'lightness', kind: 'range', min: 0.3, max: 0.7, step: 0.05, default: 0.5, label: 'Lightness' },
+    ];
+  }
+  if (variantId === 2) {
+    return [
+      { id: 'lead', kind: 'range', min: 1.2, max: 2, step: 0.1, default: 1.4, label: 'Lead' },
+      {
+        id: 'density',
+        kind: 'steps',
+        default: 'airy',
+        label: 'Density',
+        options: [
+          { value: 'airy', label: 'Airy' },
+          { value: 'snug', label: 'Snug' },
+        ],
+      },
+    ];
+  }
+  return [{ id: 'italic', kind: 'toggle', default: false, label: 'Italic' }];
+}
+
+function svelteFakeVariantCss(variantId, { rootSelector, descendantSelector }) {
+  const lines = [];
+  if (variantId === 1) {
+    lines.push(`${rootSelector} { font-weight: 300; color: oklch(var(--p-lightness, 0.5) 0.25 25); }`);
+    if (descendantSelector) lines.push(`${descendantSelector} { border-radius: 8px; }`);
+  } else if (variantId === 2) {
+    lines.push(`${rootSelector} { font-weight: 900; line-height: var(--p-lead, 1.4); }`);
+    if (descendantSelector) {
+      lines.push(`:global([data-p-density="airy"]) ${descendantSelector} { letter-spacing: 0.14em; }`);
+      lines.push(`:global([data-p-density="snug"]) ${descendantSelector} { letter-spacing: 0.01em; }`);
+    }
+  } else {
+    lines.push(`${rootSelector} { font-weight: 600; text-transform: uppercase; letter-spacing: 0.04em; }`);
+    if (descendantSelector) {
+      lines.push(`:global([data-p-italic]) ${descendantSelector} { font-style: italic; }`);
+    }
+  }
+  return lines.join('\n');
+}
+
+async function readSvelteComponentManifest(context = {}) {
+  const { tmp, wrapInfo } = context;
+  if (!tmp || !wrapInfo?.file) return null;
+  try {
+    return JSON.parse(await fs.readFile(path.join(tmp, wrapInfo.file), 'utf-8'));
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * Replace a variant component's <style> block, keeping everything above it
+ * (script, prop comment, markup) exactly as the scaffolder wrote it.
+ */
+export function restyleSvelteComponentSource(source, css) {
+  const text = String(source || '');
+  const styleStart = text.lastIndexOf('<style');
+  const head = (styleStart === -1 ? text : text.slice(0, styleStart)).replace(/\s+$/, '');
+  const body = String(css || '').trim() || ':global(*) {}';
+  const indented = body.split('\n').map((line) => (line.trim() ? '  ' + line : '')).join('\n');
+  return `${head}\n\n<style>\n${indented}\n</style>\n`;
+}
+
+/**
+ * Re-author every variant of a live component session and tell the server the
+ * publish happened, exactly as the poll loop does after a generate. The server
+ * snapshots a fresh `r<N>/` revision dir on the `done` reply, so the browser
+ * imports from a path it has never seen and cannot serve a cached compile of
+ * the previous content.
+ *
+ * @param {object} opts
+ * @param {string} opts.tmp           app root (where the manifest path resolves)
+ * @param {string} opts.manifestFile  manifest path relative to `tmp`
+ * @param {{port: number, token: string}} opts.live
+ * @param {(variantNum: number, shape: object) => string} opts.css
+ */
+export async function republishSvelteComponentVariants({ tmp, manifestFile, live, css }) {
+  const manifestPath = path.join(tmp, manifestFile);
+  const manifest = JSON.parse(await fs.readFile(manifestPath, 'utf-8'));
+  const componentDir = path.join(tmp, manifest.componentDir);
+  const shape = svelteSelectionShape(manifest.originalMarkup || '');
+  const count = Number(manifest.arrivedVariants) || Number(manifest.count) || 1;
+  for (let variantNum = 1; variantNum <= count; variantNum++) {
+    const file = path.join(componentDir, `v${variantNum}.svelte`);
+    let source;
+    try { source = await fs.readFile(file, 'utf-8'); } catch { continue; }
+    await fs.writeFile(file, restyleSvelteComponentSource(source, css(variantNum, shape)), 'utf-8');
+  }
+  const res = await fetch(`http://127.0.0.1:${live.port}/poll`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({
+      token: live.token,
+      type: 'done',
+      sourceEventType: 'generate',
+      id: manifest.id,
+      file: manifestFile,
+    }),
+  });
+  if (!res.ok) throw new Error(`republish done reply failed: ${res.status} ${await res.text()}`);
+  return { manifest, shape };
 }
 
 export function insertTargetFromEvent(event) {
@@ -305,6 +529,32 @@ function extractText(outerHTML) {
   return m ? m[1].trim() : null;
 }
 
+function htmlEscape(str) {
+  return String(str)
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;');
+}
+
+function htmlAttrEscape(str) {
+  return htmlEscape(str).replace(/"/g, '&quot;');
+}
+
+function buildPreservedVariantAttrs(element, className) {
+  const attrs = [];
+  if (className) attrs.push(['class', className]);
+  if (element.id) attrs.push(['id', element.id]);
+  const testId = readAttrFromOuterHtml(element.outerHTML, 'data-testid');
+  if (testId) attrs.push(['data-testid', testId]);
+  return attrs.map(([name, value]) => ` ${name}="${htmlAttrEscape(value)}"`).join('');
+}
+
+function readAttrFromOuterHtml(outerHTML, attr) {
+  if (!outerHTML) return null;
+  const match = String(outerHTML).match(new RegExp("\\s" + attr.replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + "\\s*=\\s*([\"'])(.*?)\\1"));
+  return match ? match[2] : null;
+}
+
 function attrEscape(str, { svelte = false } = {}) {
   let s = String(str).replace(/&/g, '&amp;').replace(/'/g, '&apos;');
   if (svelte) {
@@ -315,6 +565,74 @@ function attrEscape(str, { svelte = false } = {}) {
     s = s.replace(/\{/g, '&#123;').replace(/\}/g, '&#125;');
   }
   return s;
+}
+
+/**
+ * JSX-source counterpart to the Svelte prop contract.
+ *
+ * When the picked element's source content is a bare JSX expression (or text
+ * mixed with expressions), return it verbatim so the variant markup keeps the
+ * binding instead of the rendered snapshot. Returns null for every other
+ * shape, including nested elements, so this stays a narrow substitution rather
+ * than a general source-copy path.
+ *
+ * @param {{ wrapInfo?: object, tmp?: string }} context
+ * @returns {Promise<string|null>}
+ */
+async function readJsxExpressionInner(context = {}) {
+  const wrapInfo = context.wrapInfo;
+  if (!wrapInfo) return null;
+  // Svelte previews bind through propContract downstream; leave them alone.
+  if (wrapInfo.previewMode === 'svelte-component') return null;
+  if (wrapInfo.commentSyntax?.open !== '{/*') return null;
+
+  const original = await readOriginalMarkupFromWrap(wrapInfo, context.tmp);
+  const inner = extractInnerSourceMarkup(original);
+  if (inner == null) return null;
+  const trimmed = inner.trim();
+  if (!trimmed || trimmed.includes('<')) return null;
+  if (!/\{[^{}]+\}/.test(trimmed)) return null;
+  return trimmed;
+}
+
+/**
+ * Recover the picked element's source markup from the scaffold. Deferred
+ * writes carry it in `wrapperBlock`; otherwise the wrapper is already in the
+ * file and the same block can be read back from disk.
+ */
+async function readOriginalMarkupFromWrap(wrapInfo, tmp) {
+  let text = wrapInfo.wrapperBlock;
+  if (!text && tmp && wrapInfo.file) {
+    try {
+      text = await fs.readFile(path.join(tmp, wrapInfo.file), 'utf-8');
+    } catch {
+      return null;
+    }
+  }
+  if (!text) return null;
+
+  const lines = String(text).split('\n');
+  const startIdx = lines.findIndex((line) => line.includes('data-impeccable-variant="original"'));
+  if (startIdx === -1) return null;
+  const indent = (lines[startIdx].match(/^\s*/) || [''])[0];
+  const closer = `${indent}</div>`;
+  for (let i = startIdx + 1; i < lines.length; i++) {
+    if (lines[i] === closer) return lines.slice(startIdx + 1, i).join('\n');
+  }
+  return null;
+}
+
+/** Content between an element's opening and closing tag, or null. */
+function extractInnerSourceMarkup(markup) {
+  const src = String(markup || '').trim();
+  if (!src) return null;
+  const open = src.match(/^<([A-Za-z][\w:.-]*)([^>]*)>/);
+  if (!open || open[2].trim().endsWith('/')) return null;
+  const tag = open[1].toLowerCase();
+  const closeIdx = src.toLowerCase().lastIndexOf(`</${tag}`);
+  if (closeIdx < open[0].length) return null;
+  if (!/^<\/[A-Za-z][\w:.-]*\s*>$/.test(src.slice(closeIdx))) return null;
+  return src.slice(open[0].length, closeIdx);
 }
 
 /**
@@ -513,7 +831,67 @@ function normalizeVariantSelectorQuotes(css) {
   );
 }
 
-export async function applyManualEditBatchToSource(batch, { tmp, sourceEdits, repair = null } = {}) {
+// Vite's bundled chokidar drops a `change` event that arrives within 50 ms of
+// the previous one for the same path (`_throttle(EV_CHANGE, path, 50)` in
+// FSWatcher._emit) and never emits a trailing one. A chunked manual Apply
+// writes the same file once per chunk, and this agent answers each chunk in a
+// few milliseconds, so on Linux (inotify) the last chunk's write was often
+// swallowed: the file on disk was right, but Vite kept serving the previous
+// transform forever and a reload showed old copy (#1081). A real agent spends
+// seconds per chunk and never gets this close.
+//
+// So when the dev server serves the file under its source path (Vite), the
+// fake agent waits until the served module changes after each write. A new
+// transform proves the watcher already emitted that change, so starting the
+// throttle window from the moment it is observed puts the next write to the
+// same file safely outside it. Where the module cannot be fetched, the window
+// is counted from the write itself.
+const WATCHER_CHANGE_THROTTLE_MS = 50;
+const WATCHER_CHANGE_MARGIN_MS = 50;
+const DEV_MODULE_OBSERVE_TIMEOUT_MS = 10_000;
+const lastSourceChangeSeenAt = new Map();
+
+async function writeWatchedSourceFile(fullPath, body, { moduleUrl = null } = {}) {
+  const last = lastSourceChangeSeenAt.get(fullPath);
+  if (last !== undefined) {
+    const wait = last + WATCHER_CHANGE_THROTTLE_MS + WATCHER_CHANGE_MARGIN_MS - Date.now();
+    if (wait > 0) await new Promise((resolve) => setTimeout(resolve, wait));
+  }
+  const previous = await fs.readFile(fullPath, 'utf-8').catch(() => null);
+  const servedBefore = moduleUrl && previous !== body ? await fetchServedModule(moduleUrl) : null;
+  // Publish atomically: a direct write briefly exposes a truncated file that
+  // the dev server can read mid-Apply and answer with a full reload. The temp
+  // file sits beside the target so the rename stays on one filesystem, and
+  // its `.tmp` extension is no source module any framework resolves.
+  const temporaryPath = `${fullPath}.impeccable-manual-apply-${process.pid}.tmp`;
+  try {
+    await fs.writeFile(temporaryPath, body, 'utf-8');
+    await fs.rename(temporaryPath, fullPath);
+  } catch (err) {
+    await fs.rm(temporaryPath, { force: true }).catch(() => {});
+    throw err;
+  }
+  if (servedBefore !== null) {
+    const deadline = Date.now() + DEV_MODULE_OBSERVE_TIMEOUT_MS;
+    while (Date.now() < deadline) {
+      const served = await fetchServedModule(moduleUrl);
+      if (served !== null && served !== servedBefore) break;
+      await new Promise((resolve) => setTimeout(resolve, 25));
+    }
+  }
+  lastSourceChangeSeenAt.set(fullPath, Date.now());
+}
+
+async function fetchServedModule(url) {
+  try {
+    const res = await fetch(url, { signal: AbortSignal.timeout(2_000) });
+    return res.ok ? await res.text() : null;
+  } catch {
+    return null;
+  }
+}
+
+export async function applyManualEditBatchToSource(batch, { tmp, sourceEdits, repair = null, devOrigin = null } = {}) {
   if (!tmp) throw new Error('manual edit apply requires tmp project root');
   const fileCache = new Map();
   const filesTouched = new Set();
@@ -637,7 +1015,9 @@ export async function applyManualEditBatchToSource(batch, { tmp, sourceEdits, re
   }
 
   for (const file of filesTouched) {
-    await fs.writeFile(safeProjectPath(tmp, file), fileCache.get(file), 'utf-8');
+    await writeWatchedSourceFile(safeProjectPath(tmp, file), fileCache.get(file), {
+      moduleUrl: devOrigin ? `${devOrigin}/${file}` : null,
+    });
   }
 
   const status = failed.length === 0 ? 'done' : (appliedEntryIds.length > 0 ? 'partial' : 'error');
@@ -1219,22 +1599,28 @@ function renderHoistedInlineStyleRule({ variantId, hoistId, declarations, styleM
  *   - non-default visible variants use style={{display: 'none'}}
  *   - inner element class= becomes className=, style="..." becomes JSX style={{ ... }}
  *   - data-impeccable-params stays a single-quoted JSON string (JSX-legal)
+ * The style element's open and close tags come from the engine's
+ * cssAuthoring (styleTag with SESSION_ID filled in, styleClose), like a real
+ * agent reads them; without cssAuthoring they fall back to a plain <style>.
  */
-function renderVariantsBlock({ sessionId, indent, output, commentSyntax, file, styleMode }) {
+function renderVariantsBlock({ sessionId, indent, output, commentSyntax, file, cssAuthoring }) {
   const isJsx = commentSyntax.open === '{/*';
   const isSvelte = !!file && file.endsWith('.svelte');
-  const isAstroGlobalCss = styleMode === 'astro-global-prefixed';
+  const styleOpen = cssAuthoring?.styleTag
+    ? cssAuthoring.styleTag.replace('SESSION_ID', sessionId)
+    : '<style data-impeccable-css="' + sessionId + '">';
+  const styleClose = cssAuthoring?.styleClose || '</style>';
 
   const styleLines = isJsx
     ? [
-        indent + '  <style data-impeccable-css="' + sessionId + '">{`',
+        indent + '  ' + styleOpen + '{`',
         ...output.scopedCss.split('\n').map((l) => indent + '    ' + l),
-        indent + '  `}</style>',
+        indent + '  `}' + styleClose,
       ]
     : [
-        indent + '  <style' + (isAstroGlobalCss ? ' is:inline' : '') + ' data-impeccable-css="' + sessionId + '">',
+        indent + '  ' + styleOpen,
         ...output.scopedCss.split('\n').map((l) => indent + '    ' + l),
-        indent + '  </style>',
+        indent + '  ' + styleClose,
       ];
 
   const variantBlocks = output.variants.map((v, i) => {
@@ -1257,14 +1643,12 @@ function renderVariantsBlock({ sessionId, indent, output, commentSyntax, file, s
 }
 
 /**
- * Read the wrapped file, find the "insert below this line" marker, splice in
- * the rendered variants block, write back.
+ * Splice the rendered variants block into an array of wrapper lines at the
+ * "insert below this line" marker. Pure: returns the new lines array. Used
+ * both against a whole file (wrapper already in source) and against a
+ * standalone wrapper block (deferred source write, agent writes it now).
  */
-async function spliceVariantsIntoWrapper({ tmp, wrapInfo, sessionId, output }) {
-  const filePath = path.join(tmp, wrapInfo.file);
-  const src = await fs.readFile(filePath, 'utf-8');
-  const lines = src.split('\n');
-
+function spliceVariantsIntoLines(lines, { sessionId, output, commentSyntax, file, cssAuthoring }) {
   // Find the "Variants: insert below this line" comment line — definitive
   // marker, robust to any indentation off-by-one. Matches in any comment
   // style (HTML / JSX / Astro).
@@ -1272,7 +1656,7 @@ async function spliceVariantsIntoWrapper({ tmp, wrapInfo, sessionId, output }) {
     l.includes('Variants: insert below this line'),
   );
   if (markerIdx === -1) {
-    throw new Error('insert marker not found in ' + wrapInfo.file);
+    throw new Error('insert marker not found in ' + file);
   }
 
   const indent = (lines[markerIdx].match(/^\s*/) || [''])[0];
@@ -1285,17 +1669,237 @@ async function spliceVariantsIntoWrapper({ tmp, wrapInfo, sessionId, output }) {
     sessionId,
     indent: wrapperIndent,
     output,
-    commentSyntax: wrapInfo.commentSyntax,
-    file: wrapInfo.file,
-    styleMode: wrapInfo.styleMode,
+    commentSyntax,
+    file,
+    cssAuthoring,
   });
 
-  const next = [
+  const endMarkerIdx = lines.findIndex((line, index) =>
+    index > markerIdx && line.includes('impeccable-variants-end ' + sessionId),
+  );
+  if (endMarkerIdx === -1) {
+    throw new Error('end marker not found in ' + file);
+  }
+  const tailIdx = commentSyntax.open === '{/*'
+    ? endMarkerIdx
+    : endMarkerIdx - 1;
+
+  return [
     ...lines.slice(0, markerIdx + 1),
     block,
-    ...lines.slice(markerIdx + 1),
+    ...lines.slice(tailIdx),
+  ];
+}
+
+/**
+ * Read the wrapped file, find the "insert below this line" marker, splice in
+ * the rendered variants block, write back. Used when the wrapper is already
+ * present in source (agent's own wrap fallback, no preflight).
+ */
+async function spliceVariantsIntoWrapper({ tmp, wrapInfo, sessionId, output }) {
+  const filePath = path.join(tmp, wrapInfo.file);
+  const src = await fs.readFile(filePath, 'utf-8');
+  const lines = src.split('\n');
+  const next = spliceVariantsIntoLines(lines, {
+    sessionId,
+    output,
+    commentSyntax: wrapInfo.commentSyntax,
+    file: wrapInfo.file,
+    cssAuthoring: wrapInfo.cssAuthoring,
+  });
+  await fs.writeFile(filePath, next.join('\n'), 'utf-8');
+}
+
+/**
+ * Deferred source write (preflight computed the scaffold but left source
+ * untouched). Splice the variants into the scaffold's `wrapperBlock`, then
+ * replace the picked element's source range with the result in ONE write —
+ * the 3.5 atomic single-edit semantics. `replaceEndLine < replaceStartLine`
+ * expresses a pure insertion (insert mode).
+ */
+async function writeDeferredWrapperWithVariants({ tmp, wrapInfo, sessionId, output }) {
+  const filePath = path.join(tmp, wrapInfo.file);
+  const src = await fs.readFile(filePath, 'utf-8');
+  const lines = src.split('\n');
+  const wrapperLines = String(wrapInfo.wrapperBlock).split('\n');
+  const splicedWrapper = spliceVariantsIntoLines(wrapperLines, {
+    sessionId,
+    output,
+    commentSyntax: wrapInfo.commentSyntax,
+    file: wrapInfo.file,
+    cssAuthoring: wrapInfo.cssAuthoring,
+  });
+  const startIdx = wrapInfo.replaceStartLine - 1;
+  const endIdx = wrapInfo.replaceEndLine - 1; // may be startIdx-1 for insertion
+  const next = [
+    ...lines.slice(0, startIdx),
+    ...splicedWrapper,
+    ...lines.slice(endIdx + 1),
   ];
   await fs.writeFile(filePath, next.join('\n'), 'utf-8');
+}
+
+async function writeSvelteComponentVariants({ tmp, wrapInfo, event, output, writeParams = true }) {
+  const manifestPath = path.join(tmp, wrapInfo.file);
+  const manifest = JSON.parse(await fs.readFile(manifestPath, 'utf-8'));
+  const componentDir = path.join(tmp, manifest.componentDir);
+  const isInsert = manifest.mode === 'insert';
+  const contract = Array.isArray(manifest.propContract) ? manifest.propContract : [];
+  const propNames = contract.map((entry) => entry.prop);
+  const baseMarkup = isInsert ? '' : substituteSvelteExprsWithProps(manifest.originalMarkup || '', contract).trim();
+  const textValues = isInsert ? [] : extractTextPieces(event.element?.outerHTML || event.element?.textContent || '');
+  const paramsByVariant = {};
+
+  for (let i = 0; i < output.variants.length; i++) {
+    const variantId = i + 1;
+    const variant = output.variants[i];
+    // Contract-v2 path: keep the scaffolded stub (control flow + prop
+    // references) and swap only its <style> block.
+    if (variant.svelteComponent && !isInsert) {
+      const variantPath = path.join(componentDir, `v${variantId}.svelte`);
+      const stub = await fs.readFile(variantPath, 'utf-8');
+      await fs.writeFile(variantPath, restyleSvelteComponentSource(stub, variant.svelteComponent.css), 'utf-8');
+      paramsByVariant[String(variantId)] = Array.isArray(variant.params) ? variant.params : [];
+      continue;
+    }
+    const tag = firstTagName(variant.innerHtml) || firstTagName(baseMarkup) || 'div';
+    let markup = substituteLiveTextWithProps(variant.innerHtml || '', contract, textValues).trim();
+    if (!isInsert && contract.length > 0 && !propNames.some((name) => markup.includes(`{${name}}`))) {
+      markup = mergeTopLevelAttrs(baseMarkup, variant.innerHtml || '') || baseMarkup;
+    }
+    if (isInsert && !variantMarkupHasVisibleContent(markup)) {
+      throw new Error(`Svelte insert variant ${variantId} has no visible content`);
+    }
+    if (isInsert && /\bdata-impeccable-[\w-]*\s*=/.test(markup)) {
+      throw new Error(`Svelte insert variant ${variantId} contains preview-only data-impeccable attributes`);
+    }
+    const css = svelteCssForVariant(output.scopedCss || '', variantId, tag);
+    const component = [
+      buildSveltePropsScript(contract),
+      '',
+      markup || baseMarkup || '<div></div>',
+      '',
+      '<style>',
+      css || '  :global(*) {}',
+      '</style>',
+      '',
+    ].join('\n');
+    await fs.writeFile(path.join(componentDir, `v${variantId}.svelte`), component, 'utf-8');
+    paramsByVariant[String(variantId)] = Array.isArray(variant.params) ? variant.params : [];
+  }
+
+  if (writeParams) {
+    await fs.writeFile(path.join(componentDir, 'params.json'), JSON.stringify(paramsByVariant, null, 2) + '\n', 'utf-8');
+  }
+  manifest.arrivedVariants = output.variants.length;
+  await fs.writeFile(manifestPath, JSON.stringify(manifest, null, 2) + '\n', 'utf-8');
+}
+
+function variantMarkupHasVisibleContent(markup) {
+  const text = String(markup || '')
+    .replace(/<script[\s\S]*?<\/script>/gi, '')
+    .replace(/<style[\s\S]*?<\/style>/gi, '')
+    .replace(/<!--[\s\S]*?-->/g, '')
+    .replace(/<[^>]+>/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim();
+  if (text.length > 0) return true;
+  return /<(img|svg|canvas|video|audio|picture|input|button|select|textarea)\b/i.test(markup || '');
+}
+
+function buildSveltePropsScript(contract) {
+  if (!contract.length) return '<script>\n  let {} = $props();\n</script>';
+  return `<script>\n  let { ${contract.map((entry) => entry.prop).join(', ')} } = $props();\n</script>`;
+}
+
+function substituteSvelteExprsWithProps(markup, contract) {
+  let out = String(markup || '');
+  for (const entry of contract) {
+    out = out.split(`{${entry.expr}}`).join(`{${entry.prop}}`);
+  }
+  return out;
+}
+
+function substituteLiveTextWithProps(markup, contract, textValues) {
+  let out = String(markup || '');
+  for (let i = 0; i < contract.length; i++) {
+    const value = textValues[i];
+    if (!value) continue;
+    out = out.split(htmlEscape(value)).join(`{${contract[i].prop}}`);
+    out = out.split(value).join(`{${contract[i].prop}}`);
+  }
+  return out;
+}
+
+function extractTextPieces(html) {
+  return String(html || '')
+    .replace(/<script[\s\S]*?<\/script>/gi, '')
+    .replace(/<style[\s\S]*?<\/style>/gi, '')
+    .split(/<[^>]+>/)
+    .map((text) => text.replace(/\s+/g, ' ').trim())
+    .filter(Boolean);
+}
+
+function firstTagName(markup) {
+  const match = String(markup || '').match(/<([A-Za-z][\w:-]*)\b/);
+  return match ? match[1].toLowerCase() : null;
+}
+
+function mergeTopLevelAttrs(baseMarkup, variantMarkup) {
+  const base = String(baseMarkup || '');
+  const variant = String(variantMarkup || '');
+  const baseOpen = base.match(/^(\s*<)([A-Za-z][\w:-]*)([^>]*)(>)/);
+  const variantOpen = variant.match(/^\s*<([A-Za-z][\w:-]*)([^>]*)(>)/);
+  if (!baseOpen || !variantOpen || baseOpen[2].toLowerCase() !== variantOpen[1].toLowerCase()) return base;
+  return base.replace(baseOpen[0], `${baseOpen[1]}${baseOpen[2]}${variantOpen[2]}${baseOpen[4]}`);
+}
+
+function svelteCssForVariant(scopedCss, variantId, tag) {
+  const css = String(scopedCss || '');
+  const chunks = extractVariantCssChunks(css, variantId);
+  const rewritten = chunks
+    .join('\n')
+    .replace(new RegExp(String.raw`\\[data-impeccable-variant=["']${variantId}["']\\]\\s*>\\s*`, 'g'), '')
+    .replace(new RegExp(String.raw`\\[data-impeccable-variant=["']${variantId}["']\\][^{]*>\\s*`, 'g'), '')
+    .replace(/:scope(?:\[[^\]]+\])?\s*>\s*/g, '')
+    .replace(/:scope(?:\[[^\]]+\])?/g, tag)
+    .split('\n')
+    .map((line) => line.trimEnd())
+    .filter((line) => line.trim())
+    .join('\n')
+    .trim();
+  return rewritten || `${tag} {}`;
+}
+
+function extractVariantCssChunks(css, variantId) {
+  const lines = String(css || '').split('\n');
+  const chunks = [];
+  let collecting = false;
+  let depth = 0;
+  for (const line of lines) {
+    if (line.includes(`[data-impeccable-variant="${variantId}"]`) || line.includes(`[data-impeccable-variant='${variantId}']`)) {
+      collecting = true;
+      depth = 0;
+      if (!line.trim().startsWith('@scope')) chunks.push(line);
+      depth += braceDelta(line);
+      if (depth <= 0) collecting = false;
+      continue;
+    }
+    if (!collecting) continue;
+    const before = depth;
+    depth += braceDelta(line);
+    if (before === 1 && depth === 0 && line.trim() === '}') {
+      collecting = false;
+      continue;
+    }
+    chunks.push(line);
+    if (depth <= 0) collecting = false;
+  }
+  return chunks;
+}
+
+function braceDelta(line) {
+  return (line.match(/\{/g) || []).length - (line.match(/\}/g) || []).length;
 }
 
 // ---------------------------------------------------------------------------
@@ -1304,8 +1908,8 @@ async function spliceVariantsIntoWrapper({ tmp, wrapInfo, sessionId, output }) {
 
 /**
  * @param {object} opts
- * @param {string} opts.tmp        Project tmp dir (cwd for live-* scripts).
- * @param {string} opts.scriptsDir Path to the impeccable scripts dir.
+ * @param {string} opts.tmp        Project tmp dir (cwd for the live-* verbs).
+ * @param {string} opts.engineBin  Path to the impeccable engine binary.
  * @param {number} opts.port       live-server port.
  * @param {string} opts.token      live-server token.
  * @param {LiveAgent} opts.agent
@@ -1316,17 +1920,27 @@ async function spliceVariantsIntoWrapper({ tmp, wrapInfo, sessionId, output }) {
  */
 export async function runAgentLoop({
   tmp,
-  scriptsDir,
+  engineBin,
   port,
   token,
   agent,
   signal,
   log = () => {},
+  trace = () => {},
+  atomicDelayMs = 0,
   wrapTarget = { classes: 'hero-title', tag: 'h1' },
   steerSourceFile,
   steerTarget,
+  devOrigin = null,
 }) {
   const base = `http://127.0.0.1:${port}`;
+  // Everything the agent needs to republish a component session without
+  // re-running generate: the scaffold info and the variant set it authored.
+  const publishedComponentSessions = new Map();
+  // A republish that fails to mount for the same reason would loop forever;
+  // repair each (session, variant) at most once and let the user's Retry (or
+  // the mount-error card) own anything beyond that.
+  const repairedMounts = new Set();
 
   while (!signal.aborted) {
     let event;
@@ -1344,6 +1958,8 @@ export async function runAgentLoop({
     if (event.type === 'exit') return;
     if (event.type === 'prefetch') continue;
     if (event.type === 'connected') continue;
+
+    trace('agent.event.received', { id: event.id, type: event.type, clientSentAt: event.clientSentAt ?? null });
 
     if (event.type === 'steer') {
       log(`steer id=${event.id} message=${JSON.stringify(event.message)}`);
@@ -1371,6 +1987,7 @@ export async function runAgentLoop({
             type: 'steer_done',
             id: event.id,
             message: toast,
+            file: steerContext.targetFile,
           }),
           signal,
         });
@@ -1392,16 +2009,27 @@ export async function runAgentLoop({
       log(`generate id=${event.id} mode=${isInsert ? 'insert' : 'replace'}${isInsert ? '' : ` action=${event.action}`} count=${event.count}`);
       try {
         let wrapInfo;
-        if (isInsert) {
+        if (event.scaffold) {
+          wrapInfo = event.scaffold;
+          trace('agent.scaffold.reused', {
+            id: event.id,
+            file: wrapInfo.file,
+            previewMode: wrapInfo.previewMode || 'source',
+            durationMs: event.scaffoldDurationMs ?? null,
+          });
+        } else if (isInsert) {
+          trace('agent.scaffold.start', { id: event.id, mode: 'insert' });
           const insertTarget = insertTargetFromEvent(event);
           wrapInfo = await runInsert({
             tmp,
-            scriptsDir,
+            engineBin,
             id: event.id,
             count: event.count,
             ...insertTarget,
           });
+          trace('agent.scaffold.end', { id: event.id, file: wrapInfo.file, previewMode: wrapInfo.previewMode || 'source' });
         } else {
+          trace('agent.scaffold.start', { id: event.id, mode: 'replace' });
           // 1. Wrap the original element in the variant scaffold (deterministic CLI)
           // wrapTarget can be a static {classes, tag, elementId} (test fixtures
           // know what they pick) or a function (event) => target (real-use
@@ -1414,45 +2042,127 @@ export async function runAgentLoop({
           const text = target.text ?? (event.element?.textContent || '').trim();
           wrapInfo = await runWrap({
             tmp,
-            scriptsDir,
+            engineBin,
             id: event.id,
             count: event.count,
             ...target,
             text,
           });
+          trace('agent.scaffold.end', { id: event.id, file: wrapInfo.file, previewMode: wrapInfo.previewMode || 'source' });
         }
         log(`scaffolded: ${wrapInfo.file} insertLine=${wrapInfo.insertLine}`);
 
-        // 2. Agent generates variant content (LLM-pluggable seam)
-        let output = await agent.generateVariants(event, { wrapTarget, wrapInfo });
-        output = normalizeVariantOutput(output, wrapInfo);
+        // 2. Agent generates variant content (LLM-pluggable seam).
+        // Providers may expose a true split path so variant 1 is written before
+        // the request for the remaining variants completes.
+        trace('agent.generate.start', { id: event.id, count: event.count });
+        let output = normalizeVariantOutput(
+          await agent.generateVariants(event, { wrapTarget, wrapInfo, tmp }),
+          wrapInfo,
+        );
+        if (atomicDelayMs > 0) {
+          await new Promise((resolve) => setTimeout(resolve, atomicDelayMs));
+        }
+        trace('agent.generate.first_ready', { id: event.id, count: output?.variants?.length || 0 });
+        trace('agent.generate.end', { id: event.id, count: output?.variants?.length || 0 });
+
         if (output.variants.length !== event.count) {
           log(`warning: agent returned ${output.variants.length} variants, expected ${event.count}`);
         }
 
-        // 3. Splice variants block into the wrapper (deterministic fs)
-        await spliceVariantsIntoWrapper({ tmp, wrapInfo, sessionId: event.id, output });
+        // 3. Write the complete set into the deterministic preview target.
+        trace('agent.write.start', { id: event.id, file: wrapInfo.file });
+        if (wrapInfo.previewMode === 'svelte-component') {
+          await writeSvelteComponentVariants({ tmp, wrapInfo, event, output, writeParams: true });
+          publishedComponentSessions.set(event.id, { wrapInfo, event, output });
+        } else if (wrapInfo.sourceWritten === false) {
+          await writeDeferredWrapperWithVariants({ tmp, wrapInfo, sessionId: event.id, output });
+        } else {
+          await spliceVariantsIntoWrapper({ tmp, wrapInfo, sessionId: event.id, output });
+        }
+        trace('agent.write.end', { id: event.id, file: wrapInfo.file });
         if (process.env.IMPECCABLE_E2E_DEBUG) {
           const post = await fs.readFile(path.join(tmp, wrapInfo.file), 'utf-8');
           log(`--- post-splice (variants written) ---\n${post}`);
         }
 
         // 4. Tell the server we're done (broadcasts SSE done → browser settles to CYCLING)
+        trace('agent.reply.start', { id: event.id });
         await fetch(`${base}/poll`, {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ token, type: 'done', id: event.id, file: wrapInfo.file }),
+          body: JSON.stringify({ token, type: 'done', sourceEventType: 'generate', id: event.id, file: wrapInfo.file }),
           signal,
         });
+        trace('agent.reply.end', { id: event.id });
       } catch (err) {
         if (signal.aborted) return;
+        if (isExpectedGenerationCancellation(err)) {
+          trace('agent.generate.canceled', { id: event.id, reason: 'stale_generation_epoch' });
+          log('generate canceled after Accept/Discard: ' + err.message);
+          continue;
+        }
+        trace('agent.generate.error', { id: event.id, message: err.message });
         log('generate failed: ' + err.message);
         await fetch(`${base}/poll`, {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ token, type: 'error', id: event.id, message: err.message }),
+          body: JSON.stringify({ token, type: 'error', sourceEventType: 'generate', id: event.id, message: err.message }),
           signal,
         }).catch(() => {});
+      }
+      continue;
+    }
+
+    // The browser could not render something the agent published. Only the
+    // agent can fix that, which is why the server queues it as a first-class
+    // event instead of leaving it in the journal. Rewriting the variant files
+    // and replying `done` makes the server snapshot a fresh revision dir and
+    // rebroadcast, which is what drives the browser's remount.
+    if (event.type === 'variant_mount_failed') {
+      const key = `${event.id}|${event.variant}`;
+      const published = publishedComponentSessions.get(event.id);
+      log(`variant_mount_failed id=${event.id} variant=${event.variant} error=${JSON.stringify(event.error)}`);
+      if (agent.autoRepairMountFailures === false) {
+        log('auto-repair disabled; leaving the mount-error card for the user to retry');
+        continue;
+      }
+      if (!published) {
+        log('no published component session to repair; ignoring');
+        continue;
+      }
+      if (repairedMounts.has(key)) {
+        log('already republished this variant once; not looping');
+        continue;
+      }
+      repairedMounts.add(key);
+      try {
+        await writeSvelteComponentVariants({
+          tmp,
+          wrapInfo: published.wrapInfo,
+          event: published.event,
+          output: published.output,
+          writeParams: true,
+        });
+        await fetch(`${base}/poll`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            token,
+            type: 'done',
+            // No explicit sourceEventType: the server's inferSourceEventType
+            // maps this done onto the pending variant_mount_failed event, so
+            // the failure is acknowledged and leaves the poll queue instead
+            // of being redelivered forever.
+            id: event.id,
+            file: published.wrapInfo.file,
+          }),
+          signal,
+        });
+        log(`republished component variants for ${event.id}`);
+      } catch (err) {
+        if (signal.aborted) return;
+        log('variant_mount_failed repair failed: ' + err.message);
       }
       continue;
     }
@@ -1468,13 +2178,13 @@ export async function runAgentLoop({
           throw new Error('agent does not implement applyManualEdits');
         }
         log("Using source hints first; I'll only touch the hinted copy.");
-        const result = await agent.applyManualEdits(event, { tmp, scriptsDir });
+        const result = await agent.applyManualEdits(event, { tmp, engineBin, devOrigin });
         if (process.env.IMPECCABLE_E2E_DEBUG) {
           log(`manual_edit_apply result: ${JSON.stringify(result)}`);
         }
         await runPollReply({
           tmp,
-          scriptsDir,
+          engineBin,
           id: event.id,
           status: 'done',
           data: result,
@@ -1499,7 +2209,7 @@ export async function runAgentLoop({
         })).filter((item) => item.entryId);
         await runPollReply({
           tmp,
-          scriptsDir,
+          engineBin,
           id: event.id,
           status: 'done',
           data: {
@@ -1520,7 +2230,7 @@ export async function runAgentLoop({
       try {
         const acceptResult = await runAccept({
           tmp,
-          scriptsDir,
+          engineBin,
           id: event.id,
           variant: event.variantId,
           paramValues: event.paramValues,
@@ -1539,19 +2249,39 @@ export async function runAgentLoop({
             const post = await fs.readFile(path.join(tmp, acceptResult.file), 'utf-8');
             log(`--- post-accept (pre-carbonize) ---\n${post}`);
           }
+          // live-accept writes the intermediate carbonize tree, then a real
+          // agent reads its cleanup instructions before writing the final
+          // source. The deterministic agent otherwise collapses both writes
+          // into the same filesystem watcher tick, so Vite can observe the
+          // carbonize state but miss the clean state entirely. Preserve the
+          // real protocol boundary instead of relying on browser DOM cleanup.
+          await new Promise((resolve) => setTimeout(resolve, CARBONIZE_HMR_BOUNDARY_MS));
           await runCarbonizeCleanup({ tmp, file: acceptResult.file, sessionId: event.id, variant: event.variantId });
           log(`carbonize cleanup done on ${acceptResult.file}`);
         }
 
+        const completionType = completionTypeForAcceptResult('accept', acceptResult);
         await fetch(`${base}/poll`, {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ token, type: 'accept', id: event.id, data: { _acceptResult: acceptResult } }),
+          body: JSON.stringify({
+            token,
+            type: completionType,
+            sourceEventType: 'accept',
+            id: event.id,
+            file: acceptResult.file,
+            message: acceptResult.error,
+            data: acceptResult.carbonize === true ? { carbonize: true, _acceptResult: acceptResult } : { _acceptResult: acceptResult },
+          }),
           signal,
         });
+        if (completionType === 'agent_done' && acceptResult.handled === true && acceptResult.carbonize === true) {
+          await runLiveComplete({ tmp, engineBin, id: event.id });
+          log(`completed carbonize session ${event.id}`);
+        }
       } catch (err) {
         if (signal.aborted) return;
-        log('accept failed: ' + err.message);
+        log('accept failed: ' + err.message + ' STDOUT=' + (err.stdout || '') + ' STDERR=' + (err.stderr || ''));
       }
       continue;
     }
@@ -1559,11 +2289,20 @@ export async function runAgentLoop({
     if (event.type === 'discard') {
       log(`discard id=${event.id}`);
       try {
-        const discardResult = await runAccept({ tmp, scriptsDir, id: event.id, discard: true, pageUrl: event.pageUrl });
+        const discardResult = await runAccept({ tmp, engineBin, id: event.id, discard: true, pageUrl: event.pageUrl });
+        const completionType = completionTypeForAcceptResult('discard', discardResult);
         await fetch(`${base}/poll`, {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ token, type: 'discard', id: event.id, data: { _acceptResult: discardResult } }),
+          body: JSON.stringify({
+            token,
+            type: completionType,
+            sourceEventType: 'discard',
+            id: event.id,
+            file: discardResult.file,
+            message: discardResult.error,
+            data: { _acceptResult: discardResult },
+          }),
           signal,
         });
       } catch (err) {
@@ -1577,11 +2316,36 @@ export async function runAgentLoop({
   }
 }
 
-async function runPollReply({ tmp, scriptsDir, id, status, message, data }) {
-  const args = [path.join(scriptsDir, 'live-poll.mjs'), '--reply', id, status];
+export function isExpectedGenerationCancellation(error) {
+  return /(?:^|\b)stale_generation_epoch(?:\b|$)/.test(String(error?.message || error || ''));
+}
+
+async function runPollReply({ tmp, engineBin, id, status, message, data }) {
+  const args = ['--reply', id, status];
   if (data !== undefined) args.push('--data', JSON.stringify(data));
   if (message) args.push(message);
-  await execFileP(process.execPath, args, { cwd: tmp });
+  await runEngine(engineBin, 'live-poll', args, tmp);
+}
+
+/** Run one engine verb from `cwd`, the way an agent shell would. */
+async function runEngine(engineBin, verb, args, cwd) {
+  return execFileP(engineBin, [verb, ...args], { cwd, env: engineEnv(engineBin) });
+}
+
+// Mirrors the engine's completion typing for an accept/discard result (the
+// JS lived in skill/scripts/live/completion.mjs; the harness keeps a copy so
+// the fake agent replies with the same completion type a real one would).
+// A preview whose variants live in component modules leaves no markers in the
+// user's source, so a failed accept there is an error, not a manual handoff.
+const PREVIEW_MODES_WITHOUT_SOURCE_MARKERS = new Set(['svelte-component']);
+
+export function completionTypeForAcceptResult(eventType, acceptResult) {
+  if (eventType === 'discard') return acceptResult?.handled === true ? 'discarded' : 'error';
+  if (acceptResult?.handled === true && acceptResult?.carbonize === true) return 'agent_done';
+  if (acceptResult?.handled === true) return 'complete';
+  if (acceptResult?.mode === 'error') return 'error';
+  if (eventType === 'accept' && PREVIEW_MODES_WITHOUT_SOURCE_MARKERS.has(acceptResult?.previewMode)) return 'error';
+  return 'agent_done';
 }
 
 function formatManualApplyFiles(batch) {
@@ -1670,20 +2434,32 @@ export async function applySteerEdits(tmp, { file, edits }) {
 async function handleSteerDeterministic(context) {
   const { targetFileAbs, target } = context;
   let body = await fs.readFile(targetFileAbs, 'utf-8');
+  const next = addSteerMarkerToSource(body, target);
+  if (next === body) return;
+  if (!next) {
+    const { classes = 'hero-title', tag = 'h1' } = target;
+    const classToken = classes.split(/\s+/)[0];
+    throw new Error(`steer target <${tag}.${classToken}> not found in ${targetFileAbs}`);
+  }
+  body = next;
+  await fs.writeFile(targetFileAbs, body, 'utf-8');
+}
+
+export function addSteerMarkerToSource(body, target = { classes: 'hero-title', tag: 'h1' }) {
   const attr = `${STEER_MARKER_ATTR}="${STEER_MARKER_VALUE}"`;
-  if (body.includes(attr)) return;
+  if (body.includes(attr)) return body;
 
   const { classes = 'hero-title', tag = 'h1' } = target;
   const classToken = classes.split(/\s+/)[0];
+  const escapedTag = escapeRegExp(tag);
+  const escapedClass = escapeRegExp(classToken);
+  const classValue = `(?:["'][^"']*\\b${escapedClass}\\b[^"']*["']|\\{[^}]*\\b${escapedClass}\\b[^}]*\\})`;
   const openTagRe = new RegExp(
-    `(<${tag}\\b(?=[^>]*\\b(?:className|class)=["'][^"']*\\b${classToken}\\b)[^>]*)(>)`,
+    `(<${escapedTag}\\b(?=[^>]*\\b(?:className|class)\\s*=\\s*${classValue})[^>]*)(>)`,
     'i',
   );
-  if (!openTagRe.test(body)) {
-    throw new Error(`steer target <${tag}.${classToken}> not found in ${targetFileAbs}`);
-  }
-  body = body.replace(openTagRe, `$1 ${attr}$2`);
-  await fs.writeFile(targetFileAbs, body, 'utf-8');
+  if (!openTagRe.test(body)) return null;
+  return body.replace(openTagRe, `$1 ${attr}$2`);
 }
 
 function findSteerTargetFileSync(tmp, target) {
@@ -1712,30 +2488,25 @@ function findSteerTargetFileSync(tmp, target) {
   return null;
 }
 
-async function runWrap({ tmp, scriptsDir, id, count, classes, tag, elementId, text, pageUrl }) {
-  const args = [path.join(scriptsDir, 'live-wrap.mjs'), '--id', id, '--count', String(count)];
+async function runWrap({ tmp, engineBin, id, count, classes, tag, elementId, text, pageUrl }) {
+  const args = ['--id', id, '--count', String(count)];
   if (elementId) args.push('--element-id', elementId);
   if (classes) args.push('--classes', classes);
   if (tag) args.push('--tag', tag);
   if (text) args.push('--text', text);
   if (pageUrl) args.push('--page-url', pageUrl);
-  const { stdout } = await execFileP(process.execPath, args, { cwd: tmp });
+  const { stdout } = await runEngine(engineBin, 'live-wrap', args, tmp);
   const last = stdout.trim().split('\n').filter(Boolean).pop();
   return JSON.parse(last);
 }
 
-async function runInsert({ tmp, scriptsDir, id, count, position, classes, tag, elementId, text }) {
-  const args = [
-    path.join(scriptsDir, 'live-insert.mjs'),
-    '--id', id,
-    '--count', String(count),
-    '--position', position,
-  ];
+async function runInsert({ tmp, engineBin, id, count, position, classes, tag, elementId, text }) {
+  const args = ['--id', id, '--count', String(count), '--position', position];
   if (elementId) args.push('--element-id', elementId);
   if (classes) args.push('--classes', classes);
   if (tag) args.push('--tag', tag);
   if (text) args.push('--text', text);
-  const { stdout } = await execFileP(process.execPath, args, { cwd: tmp });
+  const { stdout } = await runEngine(engineBin, 'live-insert', args, tmp);
   const last = stdout.trim().split('\n').filter(Boolean).pop();
   return JSON.parse(last);
 }
@@ -1770,26 +2541,12 @@ async function runCarbonizeCleanup({ tmp, file, sessionId /* , variant */ }) {
   }
 
   // 2. Unwrap the temporary `<div data-impeccable-variant="N" ...>` placed
-  // around the accepted content. live-accept emits this wrapper with
-  // `style="display: contents"` so it doesn't affect layout. We strip the
-  // wrapper open/close lines and keep what's between.
-  // Match the opening div (any single line) followed by inner content
-  // followed by `</div>`, where the open carries data-impeccable-variant
-  // and is NOT inside a data-impeccable-variants wrapper (the variants
-  // wrapper has the trailing `s`).
-  body = body.replace(
-    /^([ \t]*)<div\b[^>]*\bdata-impeccable-variant="[^"]+"[^>]*>\n([\s\S]*?)\n[ \t]*<\/div>\n/m,
-    (match, indent, inner) => {
-      // Re-indent inner content to the wrapper's indent level.
-      const innerLines = inner.split('\n');
-      const innerIndent = (innerLines[0].match(/^\s*/) || [''])[0];
-      const dedented = innerLines.map((l) => {
-        if (l.startsWith(innerIndent)) return indent + l.slice(innerIndent.length);
-        return l;
-      }).join('\n');
-      return expandAcceptedVariantMarkup(dedented, indent) + '\n';
-    },
-  );
+  // around the accepted content. For JSX targets, live-accept also adds an
+  // outer `<div data-impeccable-carbonize>` so the carbonize block and accepted
+  // node occupy one child slot; strip that shell after the accepted node is
+  // clean.
+  body = unwrapDivAttributeWrapper(body, 'data-impeccable-variant', { expandSingleLineContainer: true });
+  body = unwrapDivAttributeWrapper(body, 'data-impeccable-carbonize');
 
   // 3. Strip any `data-impeccable-hoist-id` attributes the normalize step
   // may have injected when the model emitted inline styles. The hoisted
@@ -1798,7 +2555,55 @@ async function runCarbonizeCleanup({ tmp, file, sessionId /* , variant */ }) {
   // element is now dead weight.
   body = body.replace(/\s+data-impeccable-hoist-id="[^"]*"/g, '');
 
-  await fs.writeFile(filePath, body, 'utf-8');
+  // Publish the clean source atomically. A direct write briefly exposes a
+  // zero-byte file, which can make the harness (and Vite) observe cleanup as
+  // complete before the accepted source has actually landed.
+  const temporaryPath = `${filePath}.impeccable-carbonize-${sessionId}.tmp`;
+  await fs.writeFile(temporaryPath, body, 'utf-8');
+  await fs.rename(temporaryPath, filePath);
+}
+
+function unwrapDivAttributeWrapper(body, attrName, { expandSingleLineContainer = false } = {}) {
+  const lines = String(body).split('\n');
+  const attrRe = new RegExp(`\\b${escapeRegExp(attrName)}=`);
+
+  for (let i = 0; i < lines.length; i++) {
+    if (!/<div\b/.test(lines[i]) || !attrRe.test(lines[i])) continue;
+
+    const indent = (lines[i].match(/^(\s*)/) || [''])[1];
+    let depth = countDivDepthDelta(lines[i]);
+    for (let j = i + 1; j < lines.length; j++) {
+      depth += countDivDepthDelta(lines[j]);
+      if (depth !== 0) continue;
+
+      let replacement = reindentWrapperBody(lines.slice(i + 1, j), indent).join('\n');
+      if (expandSingleLineContainer) {
+        replacement = expandAcceptedVariantMarkup(replacement, indent);
+      }
+      lines.splice(i, j - i + 1, ...replacement.split('\n'));
+      return lines.join('\n');
+    }
+  }
+
+  return body;
+}
+
+function countDivDepthDelta(line) {
+  return countMatches(line, /<div\b/g) - countMatches(line, /<\/div>/g);
+}
+
+function countMatches(value, re) {
+  return [...String(value || '').matchAll(re)].length;
+}
+
+function reindentWrapperBody(lines, indent) {
+  const firstContentLine = lines.find((line) => line.trim() !== '');
+  const innerIndent = (firstContentLine?.match(/^(\s*)/) || [''])[1] || '';
+  return lines.map((line) => {
+    if (line.trim() === '') return '';
+    if (innerIndent && line.startsWith(innerIndent)) return indent + line.slice(innerIndent.length);
+    return indent + line.trimStart();
+  });
 }
 
 function expandAcceptedVariantMarkup(source, indent) {
@@ -1867,13 +2672,17 @@ function escapeRegExp(value) {
   return value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 }
 
-async function runAccept({ tmp, scriptsDir, id, variant, discard, paramValues, pageUrl }) {
-  const args = [path.join(scriptsDir, 'live-accept.mjs'), '--id', id];
+async function runAccept({ tmp, engineBin, id, variant, discard, paramValues, pageUrl }) {
+  const args = ['--id', id];
   if (discard) args.push('--discard');
   else args.push('--variant', String(variant));
   if (paramValues) args.push('--param-values', JSON.stringify(paramValues));
   if (pageUrl) args.push('--page-url', pageUrl);
-  const { stdout } = await execFileP(process.execPath, args, { cwd: tmp });
+  const { stdout } = await runEngine(engineBin, 'live-accept', args, tmp);
   const last = stdout.trim().split('\n').filter(Boolean).pop();
   return JSON.parse(last);
+}
+
+async function runLiveComplete({ tmp, engineBin, id }) {
+  await runEngine(engineBin, 'live-complete', ['--id', id], tmp);
 }

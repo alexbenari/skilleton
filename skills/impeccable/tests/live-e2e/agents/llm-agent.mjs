@@ -36,6 +36,12 @@ const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const REPO_ROOT = path.join(__dirname, '..', '..', '..');
 const LIVE_MD_PATH = path.join(REPO_ROOT, 'skill', 'reference', 'live.md');
 
+// Frontier default: gpt-5.6-terra at medium reasoning effort. Haiku stayed
+// too far below the models that actually drive live sessions in the field;
+// a spec change Haiku tolerates can still confuse or be confused by the
+// frontier tier, so the harness should exercise the tier users run.
+const DEFAULT_OPENAI_MODEL = 'gpt-5.6-terra';
+const DEFAULT_OPENAI_REASONING_EFFORT = 'medium';
 const DEFAULT_ANTHROPIC_MODEL = 'claude-haiku-4-5';
 // DeepSeek model list: https://api-docs.deepseek.com/api/list-models
 const DEFAULT_DEEPSEEK_MODEL = 'deepseek-v4-flash';
@@ -55,7 +61,7 @@ export const VARIANT_SYSTEM_INSTRUCTIONS = [
   '  "scopedCss": "string — contents of the preview CSS block, authored according to wrapInfo.cssAuthoring",',
   '  "variants": [',
   '    {',
-  '      "innerHtml": "string — single top-level HTML element matching the picked element\'s tag, e.g. <h1 class=\\"hero-title\\">Title</h1>",',
+  '      "innerHtml": "string — single top-level HTML element; replace mode matches the picked element tag, insert mode is net-new content",',
   '      "params": [/* optional 0-4 ParamSpec entries */]',
   '    }',
   '  ]',
@@ -67,13 +73,17 @@ export const VARIANT_SYSTEM_INSTRUCTIONS = [
   '  { "id": "string", "kind": "toggle", "default": boolean, "label": "string" }',
   '',
   'REQUIREMENTS',
-  '- Each variant.innerHtml must be a single top-level HTML element. Use the EXACT same tag as the picked element.',
-  '- The single top-level element is the replacement root itself. If the picked element is <section class="hero-copy">...</section>, emit <section class="hero-copy">...</section> with edited children directly; do not wrap a duplicate <section class="hero-copy"> inside another root.',
-  '- PRESERVE the original element\'s className verbatim. If the picked element\'s outerHTML contains class="hero-title", every variant\'s innerHtml MUST contain exactly class="hero-title"; do not add, remove, or rename classes. This is a hard requirement — mapped-list fixtures depend on the class string staying stable across the variant set.',
-  '- PRESERVE all existing visible copy exactly. GO variants change presentation, hierarchy, and styling; they must not rewrite titles, paragraphs, button labels, or user-applied manual copy edits.',
-  '- For bare text elements, keep the full visible copy in one editable text node. If you add child markup for styling, wrap the entire copy; never split the copy across sibling text nodes.',
-  '- PRESERVE existing class-bearing descendant elements in place. If the picked element contains <h1 class="hero-title"> and <p class="hero-hook">, keep those elements/classes as direct descendants of the replacement root; do not wrap them in a new structural div such as <div class="hero-inner">.',
-  '- Do not return source-identical variants. For a bare text element, preserve the root tag/class/copy but add a small child span or styling hook so Accept persists a real source change.',
+  '- Replace mode: each variant.innerHtml must be a single top-level HTML element using the EXACT same tag as the picked element.',
+  '- Insert mode (`event.mode === "insert"`): each variant.innerHtml must be net-new content that honors event.freeformPrompt. It does NOT replace the anchor and does NOT need to use the anchor tag or preserve anchor copy.',
+  '- Insert mode variants must contain visible inserted content. Do not return empty roots, placeholder-only roots, inline style= attributes, or test hooks like <div data-impeccable-e2e-variant="1"></div>.',
+  '- Replace mode: the single top-level element is the replacement root itself. If the picked element is <section class="hero-copy">...</section>, emit <section class="hero-copy">...</section> with edited children directly; do not wrap a duplicate <section class="hero-copy"> inside another root.',
+  '- Replace mode: PRESERVE the original element\'s className verbatim. If the picked element\'s outerHTML contains class="hero-title", every variant\'s innerHtml MUST contain exactly class="hero-title"; do not add, remove, or rename classes. This is a hard requirement — mapped-list fixtures depend on the class string staying stable across the variant set.',
+  '- Replace mode: PRESERVE all existing visible copy exactly. GO variants change presentation, hierarchy, and styling; they must not rewrite titles, paragraphs, button labels, or user-applied manual copy edits.',
+  '- Replace mode: use the visible literal copy from the picked element. Do not emit framework template expressions or placeholders such as {name}, {amount}, ${value}, or {{value}} in innerHtml.',
+  '- Replace mode: for bare text elements, keep the full visible copy in one editable text node. If you add child markup for styling, wrap the entire copy; never split the copy across sibling text nodes.',
+  '- Replace mode: PRESERVE existing class-bearing descendant elements in place. If the picked element contains <h1 class="hero-title"> and <p class="hero-hook">, keep those elements/classes as direct descendants of the replacement root; do not wrap them in a new structural div such as <div class="hero-inner">.',
+  '- Replace mode: Do not return source-identical variants. For a bare text element, preserve the root tag/class/copy but add a small child span or styling hook so Accept persists a real source change.',
+  '- Replace mode: for non-bare elements where the existing children must stay in place, add a permanent styling hook such as data-design-variant="1" so the markup is materially changed without changing visible text. Never invent data-impeccable-* attributes: that namespace is reserved for temporary runtime state.',
   '- Generate exactly event.count variants — no more, no fewer.',
   '- Mix the param kinds across the variant set: include at least one range, one steps, and one toggle when count >= 3.',
   '- The scopedCss must follow wrapInfo.cssAuthoring exactly: use its selector strategy, rulePattern, requirements, and forbidden patterns.',
@@ -175,6 +185,7 @@ const STEER_SYSTEM_INSTRUCTIONS = [
   '- Use exact find strings copied from context.sourceExcerpt or context.tagLine. Do not guess whitespace.',
   '- Prefer a single edit on the hero opening tag (h1 with the hero class). Preserve all existing classes and inner content.',
   '- file must match context.targetFile unless the excerpt clearly shows a different path is wrong.',
+  '- Never edit temporary preview or scratch paths such as node_modules/.impeccable-live; Steer edits must land in the real app source file.',
   '- edits must be non-empty; find must match exactly once in the file.',
   '',
   'CONTEXT — live-mode skill spec follows for steer semantics (Handle steer section).',
@@ -187,11 +198,23 @@ const STEER_SYSTEM_INSTRUCTIONS = [
  * @property {string=} model   Override the selected provider's default model.
  * @property {string=} baseURL Override the provider API base URL.
  * @property {object=} config  Pre-resolved provider config from resolveLlmAgentConfig().
+ * @property {boolean=} includeLiveSpec Attach the full live.md reference. Defaults to true; latency benchmarks disable it to export only the synthetic element contract.
  * @property {(msg: string) => void=} log  Optional logger for debug output.
  */
 
 export function resolveLlmAgentConfig(opts = {}, env = process.env) {
   const provider = resolveProvider(opts, env);
+
+  if (provider === 'openai') {
+    return {
+      provider,
+      model: opts.model || env.IMPECCABLE_E2E_LLM_MODEL || DEFAULT_OPENAI_MODEL,
+      apiKey: opts.apiKey || env.OPENAI_API_KEY,
+      requiredEnv: 'OPENAI_API_KEY',
+      baseURL: opts.baseURL || env.OPENAI_BASE_URL,
+      reasoningEffort: opts.reasoningEffort || env.IMPECCABLE_E2E_LLM_EFFORT || DEFAULT_OPENAI_REASONING_EFFORT,
+    };
+  }
 
   if (provider === 'anthropic') {
     return {
@@ -219,9 +242,62 @@ export function resolveLlmAgentConfig(opts = {}, env = process.env) {
 function resolveProvider(opts, env) {
   const explicit = opts.provider || env.IMPECCABLE_E2E_LLM_PROVIDER;
   if (explicit) return String(explicit).trim().toLowerCase();
+  if (env.OPENAI_API_KEY) return 'openai';
   if (env.ANTHROPIC_API_KEY) return 'anthropic';
   if (env.DEEPSEEK_API_KEY) return 'deepseek';
-  return 'anthropic';
+  return 'openai';
+}
+
+export function llmRequestSettings(provider) {
+  // DeepSeek defaults to high-effort thinking, which can consume the entire
+  // bounded response before emitting the JSON these edit tests exercise.
+  // Low effort retains planning for the full live spec without inheriting
+  // the provider's high-effort default.
+  // https://api-docs.deepseek.com/guides/thinking_mode/
+  return provider === 'deepseek'
+    ? { thinking: { type: 'enabled' }, output_config: { effort: 'low' } }
+    : {};
+}
+
+/**
+ * Anthropic-SDK-shaped shim over the `ai` SDK for OpenAI models, so the
+ * three text-only call sites in this file stay provider-agnostic. system
+ * blocks are joined (OpenAI caches long prefixes automatically; the
+ * cache_control marker is Anthropic-specific), temperature is omitted
+ * (reasoning models reject it), and the reasoning effort rides through
+ * providerOptions.
+ */
+async function createOpenAiShim({ apiKey, baseURL, reasoningEffort, }) {
+  const [{ generateText }, { createOpenAI }] = await Promise.all([
+    import('ai'),
+    import('@ai-sdk/openai'),
+  ]);
+  const provider = createOpenAI({ apiKey, ...(baseURL ? { baseURL } : {}) });
+  return {
+    messages: {
+      async create({ model, system, messages, max_tokens }, { timeout } = {}) {
+        const systemText = Array.isArray(system)
+          ? system.map((block) => block?.text || '').filter(Boolean).join('\n\n')
+          : String(system || '');
+        const result = await generateText({
+          model: provider(model),
+          system: systemText,
+          messages: messages.map((m) => ({ role: m.role, content: String(m.content) })),
+          maxOutputTokens: max_tokens,
+          abortSignal: timeout ? AbortSignal.timeout(timeout) : undefined,
+          providerOptions: { openai: { reasoningEffort } },
+        });
+        return {
+          content: [{ type: 'text', text: result.text }],
+          usage: {
+            input_tokens: result.usage?.inputTokens ?? 0,
+            output_tokens: result.usage?.outputTokens ?? 0,
+            cache_read_input_tokens: result.usage?.cachedInputTokens ?? 0,
+          },
+        };
+      },
+    },
+  };
 }
 
 /**
@@ -235,56 +311,46 @@ export async function createLlmAgent(opts = {}) {
   const { apiKey, baseURL, model, provider } = config;
   const log = opts.log || (() => {});
 
-  const liveMd = await fs.readFile(LIVE_MD_PATH, 'utf-8');
-  const client = new Anthropic({ apiKey, ...(baseURL ? { baseURL } : {}) });
+  const liveMd = opts.includeLiveSpec === false ? null : await fs.readFile(LIVE_MD_PATH, 'utf-8');
+  const client = provider === 'openai'
+    ? await createOpenAiShim({ apiKey, baseURL, reasoningEffort: config.reasoningEffort })
+    : new Anthropic({ apiKey, ...(baseURL ? { baseURL } : {}) });
+  const systemBlocks = (instructions) => [
+    {
+      type: 'text',
+      text: liveMd ? instructions : instructions.replace(/\n\nCONTEXT —[^\n]+$/, ''),
+    },
+    ...(liveMd ? [{ type: 'text', text: liveMd, cache_control: { type: 'ephemeral' } }] : []),
+  ];
 
   return {
     async generateVariants(event, context = {}) {
+      const isInsert = event.mode === 'insert';
       const baseUserMessage = [
-        'Produce variants for the following pick. Reply with the JSON object only — no prose.',
+        `Produce variants for the following ${isInsert ? 'insert request' : 'pick'}. Reply with the JSON object only — no prose.`,
+        progressiveVariantGuidance(event),
         '',
         '```json',
-        JSON.stringify(
-          {
-            id: event.id,
-            action: event.action,
-            count: event.count,
-            element: {
-              outerHTML: event.element?.outerHTML,
-              tagName: event.element?.tagName,
-              className: event.element?.className,
-              textContent: event.element?.textContent?.slice(0, 200),
-            },
-            wrapInfo: {
-              styleMode: context.wrapInfo?.styleMode,
-              styleTag: context.wrapInfo?.styleTag,
-              cssAuthoring: context.wrapInfo?.cssAuthoring,
-            },
-          },
-          null,
-          2,
-        ),
+        JSON.stringify(buildVariantRequestPayload(event, context), null, 2),
         '```',
       ].join('\n');
 
       let userMessage = baseUserMessage;
       for (let attempt = 0; attempt < MANUAL_EDIT_RESPONSE_MAX_ATTEMPTS; attempt += 1) {
+        const lastAttempt = attempt + 1 >= MANUAL_EDIT_RESPONSE_MAX_ATTEMPTS;
         let response;
         try {
           response = await client.messages.create(
             {
+              ...llmRequestSettings(provider),
               model,
-              temperature: 0,
+              // Anthropic API 2026-10-21 rejects sampling parameters.
+              ...(provider === 'anthropic' ? {} : { temperature: 0 }),
               max_tokens: 16000,
-              system: [
-                { type: 'text', text: VARIANT_SYSTEM_INSTRUCTIONS },
-                // Cacheable: the entire stable prefix (instructions + spec) is
-                // cached up to this breakpoint. The user message holds all the
-                // per-call volatile content. DeepSeek compatibility support is
-                // provider-reported and best-effort; the usage log below tells us
-                // whether cache reads/writes actually happened.
-                { type: 'text', text: liveMd, cache_control: { type: 'ephemeral' } },
-              ],
+              // When present, live.md is the final cacheable stable prefix.
+              // Benchmarks omit it so external payloads contain only the
+              // synthetic element contract and per-run event.
+              system: systemBlocks(VARIANT_SYSTEM_INSTRUCTIONS),
               messages: [{ role: 'user', content: userMessage }],
             },
             {
@@ -293,7 +359,7 @@ export async function createLlmAgent(opts = {}) {
             },
           );
         } catch (err) {
-          if (attempt === 1) throw err;
+          if (lastAttempt) throw err;
           log(`variant request failed; retrying: ${err.message}`);
           userMessage = [
             baseUserMessage,
@@ -313,7 +379,7 @@ export async function createLlmAgent(opts = {}) {
           `provider=${provider} model=${model} attempt=${attempt + 1} input=${inputTokens} output=${outputTokens} cache_read=${cacheRead} cache_write=${cacheWrite}`,
         );
         if (!response || !Array.isArray(response.content)) {
-          if (attempt === 1) throw new Error('LLM agent: provider returned an empty variant response');
+          if (lastAttempt) throw new Error('LLM agent: provider returned an empty variant response');
           log('variant response validation failed; retrying: provider returned an empty response');
           userMessage = [
             baseUserMessage,
@@ -333,7 +399,7 @@ export async function createLlmAgent(opts = {}) {
         try {
           parsed = parseVariantResponse(text);
         } catch (err) {
-          if (attempt === 1) throw err;
+          if (lastAttempt) throw err;
           log(`variant response validation failed; retrying: ${err.message.split('\n')[0]}`);
           userMessage = [
             baseUserMessage,
@@ -345,25 +411,43 @@ export async function createLlmAgent(opts = {}) {
           continue;
         }
 
-        const materialError = validateVariantMaterialChange(parsed, event.element);
-        const copyError = validateVariantVisibleCopy(parsed, event.element);
-        const validationError = copyError || materialError;
+        const validationError = validateVariantCount(parsed, event)
+          || validateProgressiveVariantOutput(parsed, event)
+          || (isInsert
+            ? validateInsertVariantOutput(parsed, event)
+            : (validateVariantVisibleCopy(parsed, event.element) || validateVariantMaterialChange(parsed, event.element)));
         if (!validationError) return parsed;
-        if (attempt === 1) throw new Error(`LLM agent: ${validationError}`);
+        if (lastAttempt) throw new Error(`LLM agent: ${validationError}`);
 
-        const expectedText = normalizeVisibleText(
-          elementVisibleText(event.element),
-        );
         log(`variant validation failed; retrying: ${validationError}`);
-        userMessage = [
-          baseUserMessage,
-          '',
-          'VALIDATION ERROR',
-          validationError,
-          `Every variant must preserve this exact normalized visible text: "${expectedText}"`,
-          'Every variant must also be materially different from the picked element source. For bare text, keep the full copy in one text node; wrap the entire text in one child span or add a real styling hook.',
-          'Return corrected JSON only.',
-        ].join('\n');
+        if (isInsert) {
+          userMessage = [
+            baseUserMessage,
+            '',
+            'VALIDATION ERROR',
+            validationError,
+            `The inserted content must visibly satisfy this prompt: "${event.freeformPrompt || ''}"`,
+            'Do not preserve or copy the anchor text unless the prompt asks for it. This is net-new content inserted near the anchor.',
+            'Do not use data-impeccable-* attributes or empty test-hook-only roots.',
+            'Do not use inline style= attributes; put all visual rules in scopedCss.',
+            'Return corrected JSON only.',
+          ].join('\n');
+        } else {
+          const expectedText = normalizeVisibleText(
+            elementVisibleText(event.element),
+          );
+          userMessage = [
+            baseUserMessage,
+            '',
+            'VALIDATION ERROR',
+            validationError,
+            `Every variant must preserve this exact normalized visible text: "${expectedText}"`,
+            'Use literal visible text in innerHtml, not framework placeholders like {name}, {amount}, ${value}, or {{value}}.',
+            'Every variant must also be materially different from the picked element source. For bare text, keep the full copy in one text node; wrap the entire text in one child span or add a real styling hook.',
+            'For non-bare markup, keep the existing visible descendants in place and add a harmless root data attribute or styling hook so the source is not identical.',
+            'Return corrected JSON only.',
+          ].join('\n');
+        }
       }
 
       throw new Error('LLM agent: variant generation failed');
@@ -405,13 +489,11 @@ export async function createLlmAgent(opts = {}) {
         try {
           response = await client.messages.create(
             {
+              ...llmRequestSettings(provider),
               model,
-              temperature: 0,
+              ...(provider === 'anthropic' ? {} : { temperature: 0 }),
               max_tokens: 16000,
-              system: [
-                { type: 'text', text: MANUAL_EDIT_SYSTEM_INSTRUCTIONS },
-                { type: 'text', text: liveMd, cache_control: { type: 'ephemeral' } },
-              ],
+              system: systemBlocks(MANUAL_EDIT_SYSTEM_INSTRUCTIONS),
               messages: [{ role: 'user', content: userMessage }],
             },
             {
@@ -537,14 +619,15 @@ export async function createLlmAgent(opts = {}) {
       ].join('\n');
 
       const response = await client.messages.create({
+        ...llmRequestSettings(provider),
         model,
         max_tokens: 4096,
-        system: [
-          { type: 'text', text: STEER_SYSTEM_INSTRUCTIONS },
-          { type: 'text', text: liveMd, cache_control: { type: 'ephemeral' } },
-        ],
+        system: systemBlocks(STEER_SYSTEM_INSTRUCTIONS),
         messages: [{ role: 'user', content: userMessage }],
-      });
+      }, provider === 'deepseek' ? {
+        maxRetries: LLM_REQUEST_MAX_RETRIES,
+        timeout: MANUAL_EDIT_REQUEST_TIMEOUT_MS,
+      } : {});
 
       const cacheRead = response.usage?.cache_read_input_tokens ?? 0;
       const inputTokens = response.usage?.input_tokens ?? 0;
@@ -659,6 +742,59 @@ export function validateManualEditPlanningCoverage(parsed, batch) {
   }
 
   return null;
+}
+
+export function buildVariantRequestPayload(event, context = {}) {
+  const isInsert = event?.mode === 'insert';
+  return {
+    id: event?.id,
+    mode: event?.mode || 'replace',
+    action: event?.action,
+    freeformPrompt: event?.freeformPrompt,
+    count: event?.count,
+    progressive: event?.progressive,
+    element: isInsert ? null : {
+      outerHTML: event?.element?.outerHTML,
+      tagName: event?.element?.tagName,
+      className: event?.element?.className,
+      textContent: event?.element?.textContent?.slice(0, 200),
+    },
+    insert: isInsert ? {
+      position: event?.insert?.position,
+      anchor: event?.insert?.anchor,
+    } : undefined,
+    placeholder: isInsert ? event?.placeholder : undefined,
+    wrapInfo: {
+      styleMode: context.wrapInfo?.styleMode,
+      styleTag: context.wrapInfo?.styleTag,
+      cssAuthoring: context.wrapInfo?.cssAuthoring,
+    },
+  };
+}
+
+export function progressiveVariantGuidance(event = {}) {
+  if (event.progressive?.phase === 'first') {
+    return [
+      'PROGRESSIVE FIRST DELIVERY:',
+      `- Return exactly ${event.count} variant now.`,
+      '- Return params: [] for this variant; tunable parameters are generated in the final phase.',
+      '- The innerHtml must be materially different from the picked source, not merely paired with different CSS.',
+      '- For a bare-text element, preserve the full exact copy in one child span inside the unchanged root tag/class.',
+    ].join('\n');
+  }
+  if (event.progressive?.phase === 'remaining') {
+    return [
+      'PROGRESSIVE FINAL DELIVERY:',
+      `- Return the complete final set of exactly ${event.count} variants, including variant 1.`,
+      '- progressive.firstVariant is the already-visible variant 1. Keep its innerHtml exactly unchanged and add its deferred params now.',
+      ...(event.progressive.omitFirstVariantCss ? [
+        '- Variant 1 CSS is already published and immutable. Do not repeat or modify any scopedCss rule for data-impeccable-variant="1"; return scopedCss rules for variants 2+ only.',
+      ] : []),
+      '- Generate the remaining distinct variants and their params in the other array positions.',
+      '- Every remaining variant innerHtml must be materially changed too; for bare text, wrap the full exact copy in one child span with a distinct class instead of relying on CSS alone.',
+    ].join('\n');
+  }
+  return '';
 }
 
 /**
@@ -776,8 +912,10 @@ function validateScopedCss(css) {
 function validateVariantInnerHtml(html) {
   if (/<!--[\s\S]*?-->/.test(html)) return 'must not include HTML comments';
   if (/<\/?script\b/i.test(html)) return 'must not include a <script> tag';
+  if (/<\/?style\b/i.test(html)) return 'must not include a <style> tag';
   if (/\bclassName\s*=/.test(html)) return 'must use HTML class= attributes, not JSX className=';
   if (/\bstyle\s*=\s*\{\{/.test(html)) return 'must use HTML style="..." syntax, not JSX style={{...}}';
+  if (/\{[^}]+\}/.test(html)) return 'must use literal visible copy, not framework template expressions such as {name}';
   if (/\bdata-impeccable-variants?\s*=/.test(html)) return 'must not include Impeccable wrapper attributes';
   if (/<\/?>/.test(html)) return 'must not use JSX fragments';
   return null;
@@ -797,6 +935,51 @@ export function validateVariantVisibleCopy(parsed, element) {
   return null;
 }
 
+export function validateInsertVariantOutput(parsed, event = {}) {
+  for (const [i, variant] of parsed.variants.entries()) {
+    const html = variant.innerHtml || '';
+    if (/\bdata-impeccable-[\w-]*\s*=/.test(html)) {
+      return `insert variant ${i} contains preview-only data-impeccable attributes`;
+    }
+    if (/\sstyle\s*=/.test(html)) {
+      return `insert variant ${i} uses inline style attributes; put CSS in scopedCss`;
+    }
+    if (!hasSingleTopLevelElement(html)) {
+      return `insert variant ${i} must have a single top-level root element`;
+    }
+    const text = normalizeVisibleText(extractVisibleTextFromHtml(html));
+    if (!text && !htmlHasNonTextVisualContent(html)) {
+      return `insert variant ${i} has no visible inserted content`;
+    }
+  }
+  if (event.freeformPrompt && parsed.variants.length > 0) return null;
+  return null;
+}
+
+export function validateVariantCount(parsed, event = {}) {
+  const expected = Number(event.count);
+  if (!Number.isInteger(expected) || expected < 1) return 'event count must be a positive integer';
+  const actual = Array.isArray(parsed?.variants) ? parsed.variants.length : 0;
+  return actual === expected ? null : `expected exactly ${expected} variants, received ${actual}`;
+}
+
+export function validateProgressiveVariantOutput(parsed, event = {}) {
+  if (event.progressive?.phase === 'first') {
+    const hasEarlyParams = (parsed.variants || []).some((variant) => Array.isArray(variant.params) && variant.params.length > 0);
+    return hasEarlyParams ? 'progressive first delivery must defer params with an empty params array' : null;
+  }
+  if (event.progressive?.phase === 'remaining' && event.progressive.firstVariant?.innerHtml) {
+    const expected = String(event.progressive.firstVariant.innerHtml).trim();
+    const actual = String(parsed.variants?.[0]?.innerHtml || '').trim();
+    if (actual !== expected) return 'progressive final delivery must preserve variant 1 innerHtml exactly';
+    if (event.progressive.omitFirstVariantCss && /\[data-impeccable-variant\s*=\s*["']1["'][^\]]*\]/.test(parsed.scopedCss || '')) {
+      return 'progressive final delivery must omit already-published variant 1 CSS';
+    }
+    return null;
+  }
+  return null;
+}
+
 export function validateVariantMaterialChange(parsed, element) {
   const originalHtml = normalizeVariantHtml(element?.outerHTML || '');
   if (!originalHtml) return null;
@@ -813,6 +996,36 @@ export function validateVariantMaterialChange(parsed, element) {
   }
 
   return null;
+}
+
+function htmlHasNonTextVisualContent(html) {
+  return /<(img|svg|canvas|video|audio|picture|input|button|select|textarea)\b/i.test(html || '');
+}
+
+function hasSingleTopLevelElement(html) {
+  const trimmed = String(html || '').trim();
+  const voidTags = new Set(['area', 'base', 'br', 'col', 'embed', 'hr', 'img', 'input', 'link', 'meta', 'param', 'source', 'track', 'wbr']);
+  const tagRe = /<\/?([A-Za-z][\w:-]*)(?:\s[^>]*)?\/?>/g;
+  let depth = 0;
+  let roots = 0;
+  let match;
+  while ((match = tagRe.exec(trimmed)) !== null) {
+    const full = match[0];
+    const name = match[1].toLowerCase();
+    const closing = full.startsWith('</');
+    const selfClosing = full.endsWith('/>') || voidTags.has(name);
+    if (closing) {
+      if (depth <= 0) return false;
+      depth -= 1;
+      continue;
+    }
+    if (depth === 0) {
+      roots += 1;
+      if (roots > 1) return false;
+    }
+    if (!selfClosing) depth += 1;
+  }
+  return roots === 1 && depth === 0;
 }
 
 function bareTextElementText(html) {
@@ -1406,7 +1619,56 @@ function decodeBasicHtmlEntities(text) {
  * Strip a single optional fence, leave anything else alone.
  */
 function stripCodeFence(s) {
-  return s
-    .replace(/^```(?:json)?\s*\n/, '')
-    .replace(/\n```\s*$/, '');
+  const text = String(s).trim();
+  const exactFence = text.match(/^```(?:json)?\s*\n([\s\S]*?)\n```\s*$/);
+  const candidate = exactFence ? exactFence[1].trim() : text;
+  return extractFirstJsonValue(candidate) || candidate;
+}
+
+function extractFirstJsonValue(text) {
+  for (let i = 0; i < text.length; i += 1) {
+    const ch = text[i];
+    if (ch !== '{' && ch !== '[') continue;
+    const end = findJsonValueEnd(text, i);
+    if (end !== -1) return text.slice(i, end + 1);
+  }
+  return null;
+}
+
+function findJsonValueEnd(text, start) {
+  const stack = [];
+  let inString = false;
+  let escaped = false;
+
+  for (let i = start; i < text.length; i += 1) {
+    const ch = text[i];
+    if (inString) {
+      if (escaped) {
+        escaped = false;
+      } else if (ch === '\\') {
+        escaped = true;
+      } else if (ch === '"') {
+        inString = false;
+      }
+      continue;
+    }
+
+    if (ch === '"') {
+      inString = true;
+      continue;
+    }
+
+    if (ch === '{' || ch === '[') {
+      stack.push(ch);
+      continue;
+    }
+
+    if (ch === '}' || ch === ']') {
+      const expected = ch === '}' ? '{' : '[';
+      if (stack.pop() !== expected) return -1;
+      if (stack.length === 0) return i;
+    }
+  }
+
+  return -1;
 }

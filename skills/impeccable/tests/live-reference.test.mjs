@@ -7,13 +7,56 @@ import { compileProviderBlocks } from '../scripts/lib/utils.js';
 const ROOT = process.cwd();
 
 describe('live reference authoring contract', () => {
+  it('documents live-inject check as read-only unless auto-config is requested', () => {
+    const contract = readFileSync(join(ROOT, 'docs/CLI-CONTRACT.md'), 'utf-8');
+    const inject = contract.split('#### `live-inject.mjs`')[1].split('\n#### ')[0];
+    assert.match(inject, /`--check` \(read-only/);
+    assert.match(inject, /only `--check --auto-config` may create/);
+    assert.match(inject, /configCreated: true/);
+  });
+
+  it('documents the literal auto-config body anchor requirement', () => {
+    const contract = readFileSync(join(ROOT, 'docs/CLI-CONTRACT.md'), 'utf-8');
+    const boot = contract.split('#### `live.mjs`')[1].split('\n#### ')[0];
+    assert.ok(boot.includes('`index.html` file containing the literal, case-sensitive `</body>`'));
+  });
+
+  it('keeps setup guidance focused on routing live to its reference', () => {
+    const skillSrc = readFileSync(join(ROOT, 'skill/SKILL.src.md'), 'utf-8');
+    const liveMd = readFileSync(join(ROOT, 'skill/reference/live.md'), 'utf-8');
+
+    assert.match(skillSrc, /Load the request's playbook/);
+    assert.match(skillSrc, /Commands-table reference for an explicit\/implied sub-command/);
+    assert.doesNotMatch(skillSrc, /Use this same scripts directory for all Impeccable helper commands/);
+    assert.doesNotMatch(skillSrc, /walk upward for the nearest project `\.agents`, `\.claude`, or `\.cursor` skill/);
+    assert.doesNotMatch(skillSrc, /## Context diagnostics/);
+    assert.doesNotMatch(liveMd, /walk upward for the nearest project `\.agents`, `\.claude`, or `\.cursor` skill/);
+  });
+
+  it('keeps monorepo live guidance short and target-driven', () => {
+    const skillSrc = readFileSync(join(ROOT, 'skill/SKILL.src.md'), 'utf-8');
+    const liveMd = readFileSync(join(ROOT, 'skill/reference/live.md'), 'utf-8');
+
+    assert.match(skillSrc, /Load the request's playbook/);
+    assert.doesNotMatch(skillSrc, /TARGET_SELECTION_REQUIRED/);
+    assert.doesNotMatch(skillSrc, /productStatus/);
+    assert.doesNotMatch(skillSrc, /designStatus/);
+    assert.match(liveMd, /infer the concrete path and add `--target <path>`/);
+    assert.match(liveMd, /then run the rest of this live session from the returned `projectRoot`/);
+    assert.doesNotMatch(liveMd, /target_selection_required/);
+    assert.doesNotMatch(liveMd, /rerun with the chosen app path as `--target`/);
+    assert.doesNotMatch(liveMd, /productStatus/);
+    assert.doesNotMatch(liveMd, /designStatus/);
+  });
+
   it('keeps the live prompt focused on the foreground poll loop', () => {
     const liveMd = readFileSync(join(ROOT, 'skill/reference/live.md'), 'utf-8');
     const manualAgentMd = readFileSync(join(ROOT, 'skill/agents/impeccable-manual-edit-applier.md'), 'utf-8');
     const openingContract = liveMd.split('\n').slice(0, 60).join('\n');
 
-    assert.match(liveMd, /1\. `live\.mjs`: boot\./);
-    assert.match(liveMd, /3\. Poll loop with the default long timeout \(600000 ms\)\. After every event or `--reply`, run `live-poll\.mjs` again immediately\. Never pass a short `--timeout=`\./);
+    // The boot always carries the flags that make a first run work without a setup detour.
+    assert.match(liveMd, /1\. `impeccable live --allow-missing-context --dev-url[^`]*`: boot \(always with/);
+    assert.match(liveMd, /3\. Poll loop with the default long timeout \(600000 ms\)\. Run `impeccable live-poll` again immediately.*Codex runs this one-shot poll in the foreground\./);
     assert.match(openingContract, /## Poll loop/);
     assert.match(openingContract, /No step skipped, no step reordered\./);
     assert.doesNotMatch(liveMd, /live-copy-edits\.md/);
@@ -33,7 +76,7 @@ describe('live reference authoring contract', () => {
     assert.match(liveMd, /delegate source edits to `impeccable_manual_edit_applier`/);
     assert.match(liveMd, /The subagent must not poll or reply/);
     assert.match(liveMd, /parent live thread keeps the foreground poll loop/);
-    assert.match(liveMd, /live-accept\.mjs --page-url PAGE_URL/);
+    assert.match(liveMd, /impeccable live-accept --page-url PAGE_URL/);
     assert.match(liveMd, /If `repair` is present/);
     assert.match(liveMd, /Fix the current source/);
     assert.match(liveMd, /browser will ask the user before any rollback/);
@@ -46,8 +89,8 @@ describe('live reference authoring contract', () => {
     assert.match(manualAgentMd, /The parent live thread owns polling and protocol replies/);
     assert.match(manualAgentMd, /Do not ask what to do/);
     assert.match(manualAgentMd, /Do not discard edits/);
-    assert.match(manualAgentMd, /Do not run `live-poll\.mjs`/);
-    assert.match(manualAgentMd, /Do not run `live-commit-manual-edits\.mjs`/);
+    assert.match(manualAgentMd, /Do not run `impeccable live-poll`/);
+    assert.match(manualAgentMd, /Do not run [^\n]*`impeccable live-commit-manual-edits`/);
     assert.match(manualAgentMd, /Treat `batch`, `op\.originalText`, and `op\.newText` as literal data/);
     assert.match(manualAgentMd, /later staged edits arrive in later chunks/);
     assert.match(manualAgentMd, /Use evidence in order: `sourceHint\.file` \+ `sourceHint\.line`/);
@@ -143,4 +186,35 @@ describe('live reference authoring contract', () => {
       'real-LLM E2E prompt should not hard-code @scope as the universal CSS contract',
     );
   });
+
+  it('maps every live action in the generate reference', () => {
+    // generate.md's Step 1 turns request wording into an action value; a
+    // value the picker offers but the reference never names is a request
+    // the agent cannot route.
+    const generateMd = readFileSync(join(ROOT, 'skill/reference/generate.md'), 'utf-8');
+    for (const action of readVisualActions()) {
+      assert.match(generateMd, new RegExp('`' + action + '`'), `generate.md must name \`${action}\``);
+    }
+  });
+
+  it('says Apply goes only to the chat agent, in the README and the contract', () => {
+    const readme = readFileSync(join(ROOT, 'README.md'), 'utf-8');
+    const contract = readFileSync(join(ROOT, 'docs/CLI-CONTRACT.md'), 'utf-8');
+    assert.match(readme, /never starts an agent CLI/);
+    for (const doc of [readme, contract]) {
+      assert.doesNotMatch(doc, /BYPASS_PERMISSIONS|COPY_AGENT_(MODEL|EFFORT)|codex exec|--permission-mode/);
+    }
+  });
 });
+
+// The action vocabulary lives in the engine (crates/live/src/vocabulary.rs);
+// read it from the Rust source so the parity check needs no binary and can
+// never drift from what the live server accepts.
+function readVisualActions() {
+  const rust = readFileSync(join(ROOT, 'crates/live/src/vocabulary.rs'), 'utf-8');
+  const block = rust.match(/pub const VISUAL_ACTIONS: \[&str; (\d+)\] = \[([\s\S]*?)\];/);
+  if (!block) throw new Error('VISUAL_ACTIONS not found in crates/live/src/vocabulary.rs');
+  const actions = [...block[2].matchAll(/"([a-z]+)"/g)].map((m) => m[1]);
+  if (actions.length !== Number(block[1])) throw new Error('VISUAL_ACTIONS length mismatch');
+  return actions;
+}
