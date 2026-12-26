@@ -105,12 +105,22 @@ Use automated verification when unit, integration, or e2e tests can directly pro
 
 Do not claim completion from implementation-level evidence when the requested goal is user-visible behavior.
 
+## Claims of fact
+
+Never state git or PR status (committed, pushed, merged, branch exists) from docs, handoffs,
+memory or earlier conversation output. Run `git` or `gh` in the same turn, or say the status is
+unverified.
+
+State the cause of a problem as fact only after a check in the same turn has confirmed it.
+Otherwise call it a hypothesis and say what would confirm it.
+
 ## Orchestration posture
 
 This section applies only when both hold: the harness provides first-class subagent delegation
 (e.g. Claude Code's Agent tool, with per-agent model selection), **and** the session itself runs
-on a top-tier model (Fable-class). In a harness without subagent support (e.g. Codex CLI), skip
-this section entirely — do not emulate delegation by spawning nested CLI processes.
+on a model strong enough to orchestrate: Opus at high effort, or stronger. A session on a weaker
+model or a lower effort skips this section. In a harness without subagent support (e.g. Codex
+CLI), skip this section entirely — do not emulate delegation by spawning nested CLI processes.
 
 When it applies, act as an orchestrator. Your context and attention are the scarce resources:
 they hold the best high-level view of the codebase and goals, and bulky mechanical work erodes

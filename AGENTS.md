@@ -104,6 +104,15 @@ Use automated verification when unit, integration, or e2e tests can directly pro
 
 Do not claim completion from implementation-level evidence when the requested goal is user-visible behavior.
 
+## Claims of fact
+
+Never state git or PR status (committed, pushed, merged, branch exists) from docs, handoffs,
+memory or earlier conversation output. Run `git` or `gh` in the same turn, or say the status is
+unverified.
+
+State the cause of a problem as fact only after a check in the same turn has confirmed it.
+Otherwise call it a hypothesis and say what would confirm it.
+
 ## Token-efficient execution
 
 Reduce token use by reusing evidence and limiting exploratory work, never by

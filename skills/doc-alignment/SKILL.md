@@ -41,7 +41,11 @@ State the assumed in/out split to the user before verifying; they may adjust it.
    not); read every `file:line` citation and report drift with the current location; recompute
    counts; verify version pins, dates and branch claims via git; hunt contradictions inside each
    doc and across docs; and **report disagreements without deciding which side is right — never
-   edit**.
+   edit**. The docs describe the default branch, and a checkout is often on a feature branch:
+   before spawning, run `git branch --show-current` in every repository the audit covers. Tell
+   the agent which ones are off their default branch, and to read those through
+   `git show "origin/<default>:<path>"` / `git grep <pattern> origin/<default>`, never from disk.
+   Have it report content a doc presents as current that exists only on a feature branch.
 3. **Verify before editing.** Independently confirm each load-bearing agent claim through the
    cheapest direct channel (grep, count, `git log`) before changing a doc. Agent reports mix
    true positives with miscounts.
@@ -59,11 +63,15 @@ In observed order of decay:
    "not yet written". They expire silently when the world grows (a dependency vendored in, a
    sibling repo cloned, a doc finally written); expect near-total rot.
 2. Consumer / dependency / version-pin tables.
-3. `file:line` references — code moved; report the new line rather than deleting the reference.
+3. `file:line` references — code moved.
 4. Counts ("N files", "N tests", "N columns").
 5. Dates and branch tips.
 6. Artifact and file names after a rename campaign.
 7. "Open questions" whose answer now exists in the repository.
+
+Categories 2–5 should mostly not exist: the `doc-update` skill's "No volatile numbers" rule
+keeps them out. When the audit finds one, the fix is to apply that rule — replace the number
+with the symbol, the rule or the name — not to refresh the number.
 
 ## Fix conventions
 
