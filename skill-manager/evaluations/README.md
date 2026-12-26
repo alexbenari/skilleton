@@ -255,9 +255,8 @@ setup, one run per arm, with the arms reversed in `-b`. Other forms:
                                  works only at a commit that still has all
                                  fifteen skills installed
     --verify-folded              check folded/: documents and skills complete,
-                                 coding-quality.md matches the repository's,
-                                 pointer texts match the
-                                 current setup's, no removed skill named
+                                 pointer texts match the current setup's, no
+                                 removed skill named
     --stage 3                    current setup against folded setup
     [--stage 3] --extra d --like b
                                  one more request, arms ordered as in -b, to

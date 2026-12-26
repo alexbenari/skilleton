@@ -2,13 +2,14 @@
 
 Skills whose useful rules now live in `coding-quality.md`, or are kept below as text for `CLAUDE.md`. A skill is listed here only after the
 user has decided that it can go. This repository was switched on 2026-12-26: its thirteen folders are gone from
-`.agents/skills/`. No other project has been changed yet.
+`.agents/skills/`, and `master`'s newer naming rules and `code-quality-review` were merged in the same day. No other
+project has been changed yet.
 
 | Skill folder | Pack | Decided | What was folded |
 |---|---|---|---|
 | `writing-clean-code` | 97 | 2026-12-24 | No parameters, options, hooks or extension points without a real caller; no dead or commented-out code; no modifiable globals, smallest scope, immutability where it fits |
 | `api-and-interface-design` | 97 | 2026-12-24 | No flag parameter that switches a method between two behaviors |
-| `domain-modeling` | 97 | 2026-12-24 | Name a domain concept with the users' term, one term everywhere |
+| `domain-modeling` | 97 | 2026-12-24 | Name a domain concept with the users' term; one term everywhere is now covered by the newer naming rules |
 | `error-and-correctness-traps` | 97 | 2026-12-24 | Never swallow an error; separate expected failures from ones the caller cannot fix; for production services only, timeouts, safe retries and isolating a failing dependency |
 | `before-you-refactor` | 97 | 2026-12-24 | Tests before restructuring, small steps; restructure rather than rewrite; stay within the task; keep code that changes together in one place |
 | `testing-discipline` | 97 | 2026-12-24 | Tests in the same change as the behavior; a test readable on its own; simplify the design when a test is hard to set up |
@@ -22,8 +23,7 @@ user has decided that it can go. This repository was switched on 2026-12-26: its
 
 ## Removing them from a project
 
-1. Give the project the folded guidelines document first, as its `coding-quality.md`. Merge it if the project has its
-   own version.
+1. Give the project this repository's `coding-quality.md` first. Merge it if the project has its own version.
 2. Add the text under "Text to add to `CLAUDE.md`" to the project's `CLAUDE.md`, and to its `AGENTS.md` if it has one.
 3. Delete each skill folder listed above wherever the project keeps skills, such as `.agents/skills/` or
    `.claude/skills/`.
@@ -87,14 +87,8 @@ and edit 5 is the skip list part of P-026.
    +     from a signed-off spec or plan.
    ```
 
-4. `SKILL.md`: drop two passages that `CLAUDE.md` and `PLANS.md` already state.
-
-   ```diff
-   -reporting it done or committing it. In an execution plan, run it at the end of
-   -each milestone that changes production code or adds or rewrites tests, before
-   -the milestone's validation gate, so the gate also covers the review's fixes.
-   +reporting it done or committing it.
-   ```
+4. `SKILL.md`: drop a passage that `CLAUDE.md` already states. Keep the milestone rule under "When to run", because
+   `PLANS.md` now points to that section for it.
 
    ```diff
    -Include the report in the completion report. In an execution plan, record it in

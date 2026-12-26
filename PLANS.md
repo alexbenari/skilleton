@@ -8,7 +8,14 @@ When writing an ExecPlan, follow PLANS.md exactly. If you do not know it by hear
 
 When writing an ExecPlan, use applicable workflow and design skills before the plan records design decisions. Record the relevant skills or equivalent guidance in the plan's `Skill Gates` section.
 
-When executing an ExecPlan, do not ask the user for "next steps." Proceed to the next milestone. Keep all sections current, split or add steps at each stopping point, and record what changed and why. A superseded decision leaves the `Decision Log` and becomes a line in `Rejected alternatives`.
+When executing an ExecPlan, keep all sections current, split or add steps at each stopping point, and record what changed and why. A superseded decision leaves the `Decision Log` and becomes a line in `Rejected alternatives`.
+
+When executing an ExecPlan, commits, pushes and stops follow these rules, none of which needs the user's go-ahead:
+
+* At the end of each milestone, once its validation gates pass, commit it locally, plan file included. Where the repository holds changes that are not this plan's, commit only this plan's.
+* Push, open a PR, or push to the default branch only where a milestone names that step, and then do it. Any such step no milestone names waits for the user. Merging a PR and force-pushing always wait for the user.
+* Then go on to the next milestone. Do not ask the user for "next steps."
+* Stop only where the spec or plan says to stop, or for a decision or action that cannot be done without the user: a choice the spec and plan leave open, a gate that cannot be passed without changing a recorded decision, or access, credentials or approval only the user has.
 
 When executing an ExecPlan, treat each implementation step as triggering the same skills it would trigger if requested directly; apply them before the work is performed. Keep the `Skill Gates`, `Progress`, and `Decision Log` sections current as skills are used and decisions change.
 
@@ -65,6 +72,7 @@ Milestones must be concrete and independently verifiable. For each milestone, in
 * Changes: exact files to modify/create and the code-level description of each change.
 * Validation: the IDs of its gates in the `Validation gates` table, plus any detail that does not fit a table cell.
 * Rollback/Containment: how to recover if the step fails.
+* Integration, only when the milestone ends with one: the push, PR or push to the default branch it ends with.
 
 Every gate uses only capabilities delivered by its own milestone or an earlier one. The table's `Needs milestones` column makes this checkable: each value must be at most the gate's own milestone number.
 
@@ -89,7 +97,7 @@ Every ExecPlan must include a `Skill Gates` section that lists which skills or e
 The section must cover both planning-time and execution-time work:
 
 * Planning gates: `plan-review` before each sign-off request, plus skills or guidance used before the plan records design decisions such as architecture, module boundaries, public interfaces, state ownership, refactoring strategy, test strategy, build or dependency changes, observability, error handling, security boundaries, frontend behavior, or documentation updates.
-* Execution gates: `code-quality-review` at the end of each milestone that changes production code or adds or rewrites tests, before its validation gate, reading `coding-quality.md` § Test reliability before writing or repairing tests, plus skills or guidance required before implementation, tests, refactors, API changes, build changes, documentation updates, architecture changes, or completion review.
+* Execution gates: `code-quality-review` at each point its "When to run" section lists, `coding-quality.md` § Test reliability before writing or repairing tests, plus skills or guidance required before implementation, tests, refactors, API changes, build changes, documentation updates, architecture changes, or completion review.
 * Availability: any expected skill that is unavailable in the current environment, plus the fallback guidance used instead.
 
 Update this section when the plan changes scope or discovers new work that triggers additional skills.
@@ -131,7 +139,7 @@ Planning-time gates:
 
 Execution-time gates:
 
-- code-quality-review: at the end of each milestone that changes production code or adds or rewrites tests, before its validation gate
+- code-quality-review: at each point its "When to run" section lists; <the milestones it runs at, and the closing milestone for the whole branch>
 - `coding-quality.md` § Test reliability: read before writing or repairing tests
 - <Skill or guidance>: <when it must be used during implementation>
 
@@ -184,6 +192,10 @@ New or changed tests: <for each, the requirement it protects and how it was seen
 ### Rollback/Containment
 
 <How to safely revert or isolate this milestone>
+
+### Integration
+
+<Only when the milestone ends with one: "push <branch>", "open the PR for <branch>", or "push main". Otherwise omit the section; the milestone ends with its local commit.>
 
 ## Milestone 2 - <name>
 

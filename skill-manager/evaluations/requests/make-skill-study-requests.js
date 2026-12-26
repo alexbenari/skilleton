@@ -12,7 +12,6 @@ With no option, snapshots the current skills into subjects/skill-study/current/
 Options:
   --verify                      Compare the current snapshot with its sources byte for byte.
   --verify-folded               Check the folded snapshot: its documents and skills are complete,
-                                its coding-quality.md matches the repository's folded document,
                                 its pointer texts match the current setup's, and no file names
                                 a removed skill.
   --stage 3                     Write skill-study-s3-a, -b and -c: current against folded.

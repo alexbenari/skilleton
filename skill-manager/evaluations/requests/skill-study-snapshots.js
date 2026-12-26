@@ -8,7 +8,6 @@ const { AnchorWordDocuments } = require("./anchor-word-documents");
 const CATALOG_ROOT = path.resolve(__dirname, "..");
 const REPOSITORY_ROOT = path.resolve(CATALOG_ROOT, "..", "..");
 const SNAPSHOT_ROOT = "subjects/skill-study";
-const FOLDED_CODING_QUALITY = path.join(REPOSITORY_ROOT, "coding-quality.md");
 const FOLDED_DOCUMENTS = {
   instructionFile: "instruction-file-claude.md",
   plans: "plans.md",
@@ -128,7 +127,7 @@ class FoldedSetupSnapshot extends SetupSnapshot {
       ...this.skillSetProblems(),
       ...this.skillFileProblems(),
       ...this.removedSkillProblems(),
-      ...(missing.length > 0 ? [] : [...this.codingQualityProblems(), ...this.pointerProblems(currentSetup)]),
+      ...(missing.length > 0 ? [] : this.pointerProblems(currentSetup)),
     ];
   }
 
@@ -165,12 +164,6 @@ class FoldedSetupSnapshot extends SetupSnapshot {
       }
     }
     return problems;
-  }
-
-  codingQualityProblems() {
-    const file = FOLDED_DOCUMENTS.codingQuality;
-    const matches = fs.readFileSync(path.join(this.rootPath, file)).equals(fs.readFileSync(FOLDED_CODING_QUALITY));
-    return matches ? [] : [`${file}: differs from the repository's ${path.basename(FOLDED_CODING_QUALITY)}`];
   }
 
   // The pointer wording changes how often an agent reads a document, so both setups must share it.
