@@ -1,0 +1,6 @@
+# observability vs coding-quality
+
+| # | observability instruction | coding-quality instruction | Finding | Reason |
+|---|---|---|---|---|
+| 1 | `observability-01`: "**When you add code that will run for users, you also add the diagnosability of that code: structured logs, trace context across process boundaries, metrics with bounded cardinality, signals an operator can read without your help.**" (required) | `coding-quality-44`: "Diagnostics, logging and error handling code should never throw unhandled exceptions or crash in general." (required) | related, no issue | The log, trace and metric calls observability adds are diagnostics code under coding-quality's rule; observability itself says nothing about instrumentation that fails. |
+| 2 | `observability-17`: "Keys: `timestamp`, `level`, `event` (a short stable name like `user_login_failed`), …" (required) | `coding-quality-45`: "Do not duplicate error message strings. If two paths generate the same error message, get the message from a single location in the code." (required) | related, no issue | When two paths log the same error event, coding-quality's single source keeps its name the same in both, which observability's stable `event` name needs. Whether an event name counts as an "error message string" is not stated. |

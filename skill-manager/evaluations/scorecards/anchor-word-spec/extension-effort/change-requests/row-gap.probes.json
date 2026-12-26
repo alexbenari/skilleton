@@ -1,0 +1,59 @@
+[
+  {
+    "id": "gap-in-full-page-grid",
+    "args": ["--row-gap", "20", "--output", "{out}"],
+    "expect": {
+      "exitCode": 0,
+      "document": { "anchor": "mine", "allPermutations": true, "anchorLast": true, "rows": 8, "wordsPerRow": 3, "rowSpaceAfterPoints": 20 }
+    }
+  },
+  {
+    "id": "gap-in-centered-grid",
+    "args": ["--layout", "CenteredGrid", "--row-gap", "20", "--output", "{out}"],
+    "expect": {
+      "exitCode": 0,
+      "document": { "anchor": "mine", "allPermutations": true, "rows": 8, "wordsPerRow": 3, "rowSpaceAfterPoints": 20 }
+    }
+  },
+  {
+    "id": "range-maximum-fits",
+    "args": ["--row-gap", "100", "--font-size", "8", "--output", "{out}"],
+    "expect": {
+      "exitCode": 0,
+      "document": { "anchor": "mine", "allPermutations": true, "rows": 8, "wordsPerRow": 3, "rowSpaceAfterPoints": 100 }
+    }
+  },
+  {
+    "id": "gap-too-tall-rejected",
+    "args": ["--row-gap", "100", "--output", "{out}"],
+    "expect": { "exitCode": 1, "noDocument": true }
+  },
+  {
+    "id": "above-range-rejected",
+    "args": ["--row-gap", "101", "--output", "{out}"],
+    "expect": { "exitCode": 1, "noDocument": true, "outputMatches": ["row[- ]?gap"] }
+  },
+  {
+    "id": "inapplicable-with-stream",
+    "args": ["--row-gap", "10", "--no-word-spacing", "--output", "{out}"],
+    "expect": { "exitCode": 1, "noDocument": true, "outputMatches": ["row[- ]?gap", "no[- ]?word[- ]?spacing"] }
+  },
+  {
+    "id": "explicit-zero-inapplicable-with-random",
+    "args": ["--row-gap", "0", "--layout", "RandomPositions", "--output", "{out}"],
+    "expect": { "exitCode": 1, "noDocument": true, "outputMatches": ["row[- ]?gap", "random[- ]?positions"] }
+  },
+  {
+    "id": "help-lists-setting",
+    "args": ["--help"],
+    "expect": { "exitCode": 0, "stdoutMatches": ["--row-gap"] }
+  },
+  {
+    "id": "existing-default",
+    "args": ["--output", "{out}"],
+    "expect": {
+      "exitCode": 0,
+      "document": { "anchor": "mine", "allPermutations": true, "anchorLast": true, "rows": 8, "wordsPerRow": 3 }
+    }
+  }
+]

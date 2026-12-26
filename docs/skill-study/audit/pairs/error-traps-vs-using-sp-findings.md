@@ -1,0 +1,7 @@
+# error-traps vs using-sp
+
+| # | error-traps instruction | using-sp instruction | Finding | Reason |
+|---|---|---|---|---|
+| 1 | `error-traps-16`: "do NOT invoke for … Reading code without modifying it" (required) | `using-sp-02`: "If you think there is even a 1% chance a skill might apply to what you are doing, you ABSOLUTELY MUST invoke the skill." (required); `using-sp-15`: "Let me explore the codebase first" — "Skills tell you HOW to explore. Check first." (required) | contradiction (cases: reading, without changing, code in one of error-traps' domains) | No conflict if "invoke" only means "load": `using-sp-04` says "If it turns out wrong for the situation, you don't have to use it". For changes, `error-traps-20` already invokes on any touch of a domain, which agrees with using-sp. |
+| 2 | `error-traps-81`: "You are done when **all** of the following are true for every domain below your change touches" (required) | `using-sp-08`: "If it has a checklist, create a todo per item." (required) | related, no issue | using-sp adds a todo per item; error-traps' checklist binds only the domains the change touches, so some of those todos close as not applicable. |
+| 3 | `error-traps-T`: "Use when adding error handling to a call that can fail, …" (trigger) | `using-sp-11`: "Fix this bug" → "superpowers:systematic-debugging first, then domain skills." (required) | related, no issue | error-traps is a domain skill under this rule; its write-time triggers fit after debugging finds the cause. |

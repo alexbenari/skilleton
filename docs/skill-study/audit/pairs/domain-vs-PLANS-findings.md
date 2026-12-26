@@ -1,0 +1,6 @@
+# domain vs PLANS
+
+| # | domain instruction | PLANS instruction | Finding | Reason |
+|---|---|---|---|---|
+| 1 | `domain-10`: "Invoke when you're about to: … Decide whether a chunk of state should live in memory, in a file, in a key-value store, or in a relational database" (required); `domain-12`: "… Sketch the data model for a new feature, area, or service" (required) | `PLANS-62`: "…plus skills or guidance used before the plan records design decisions such as architecture, module boundaries, public interfaces, state ownership, …" (required) | related, no issue | PLANS wants a skill gate before a plan records such decisions; domain-modeling's triggers cover a data model and where state lives. "State ownership" (which part of the code owns the state) is close to, but not the same as, domain-modeling's choice of store. |
+| 2 | `domain-56`: "… You sketched at least one alternative shape and rejected it for a stated reason." (required) | `PLANS-40`: "Rejected designs get one line each in `## Rejected alternatives` at the bottom, with the reason and the superseding decision ID." (unclear); `PLANS-41`: "Never mention them in the active body." (required) | related, no issue | When the modeling happens in a plan or spec, PLANS says where the rejected shape and its reason go. |

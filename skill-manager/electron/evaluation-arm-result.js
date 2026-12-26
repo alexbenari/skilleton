@@ -1,3 +1,7 @@
+const { RunRecord } = require("./evaluation-agent-runner");
+const { ArmConfiguration } = require("./evaluation-definition");
+const { RunManifest } = require("./evaluation-evidence");
+
 class ArmResultError extends Error {}
 
 class ArmRun {
@@ -44,6 +48,21 @@ class ArmRun {
       artifactsPath: this.artifactsPath,
       contamination: this.contamination.map((entry) => ({ ...entry })),
     };
+  }
+
+  // Evidence, check results and the activation record come back as the plain data stored.
+  static fromJSON(raw) {
+    return new ArmRun({
+      runIndex: raw.runIndex,
+      runRecord: RunRecord.fromJSON(raw.run),
+      evidence: raw.evidence,
+      checkResults: raw.checks || [],
+      manifest: raw.manifest ? new RunManifest(raw.manifest) : null,
+      activationRecord: raw.activation,
+      workspacePath: raw.workspacePath,
+      artifactsPath: raw.artifactsPath,
+      contamination: raw.contamination || [],
+    });
   }
 }
 
@@ -125,14 +144,21 @@ class ArmResult {
   }
 
   activationSummary() {
+    return ArmResult.activationOf(
+      this.armConfiguration.guidanceSet.subjects,
+      this.runs.map((run) => run.runRecord)
+    );
+  }
+
+  static activationOf(subjects, runRecords) {
     const summary = {};
-    for (const subject of this.armConfiguration.guidanceSet.subjects) {
+    for (const subject of subjects) {
       if (subject.kind === "instruction-file") {
         summary[subject.name] = { kind: subject.kind, state: "always-in-context" };
         continue;
       }
-      const states = this.runs
-        .map((run) => run.runRecord.signalFor(subject.name))
+      const states = runRecords
+        .map((runRecord) => runRecord.signalFor(subject.name))
         .filter(Boolean)
         .map((signal) => signal.state);
       summary[subject.name] = {
@@ -172,6 +198,31 @@ class ArmResult {
       runs: this.runs.map((run) => run.toJSON()),
       createdAt: this.createdAt,
     };
+  }
+
+  // The home record, ambient guidance and cost come back as the plain data stored.
+  static fromJSON(raw) {
+    return new ArmResult({
+      id: raw.id,
+      definitionId: raw.definitionId,
+      definitionVersion: raw.definitionVersion,
+      role: raw.role,
+      armConfiguration: ArmConfiguration.fromJSON(raw.armConfiguration),
+      targetId: raw.targetId,
+      targetFingerprint: raw.targetFingerprint,
+      scenarioId: raw.scenarioId,
+      scenarioFingerprint: raw.scenarioFingerprint,
+      rubricFingerprint: raw.rubricFingerprint,
+      checksFingerprint: raw.checksFingerprint,
+      comparabilityKey: raw.comparabilityKey,
+      agentVersion: raw.agentVersion,
+      modelIdentifier: raw.modelIdentifier,
+      homeRecord: raw.home,
+      ambientGuidance: raw.ambientGuidance,
+      runs: raw.runs.map((run) => ArmRun.fromJSON(run)),
+      costRecord: raw.cost,
+      createdAt: raw.createdAt,
+    });
   }
 }
 

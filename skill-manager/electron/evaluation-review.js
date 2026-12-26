@@ -1,6 +1,7 @@
 const fs = require("fs");
 const path = require("path");
 
+const { JsonResultReader } = require("./evaluation-json-result");
 const { fingerprintDirectory } = require("./evaluation-fingerprint");
 
 class EvaluationReviewError extends Error {}
@@ -86,29 +87,10 @@ class ReviewRecord {
   }
 }
 
+const VERDICT_READER = new JsonResultReader((parsed) => Boolean(parsed.recommendation));
+
 function extractJsonBlock(text) {
-  const fenced = /```(?:json)?\s*([\s\S]*?)```/g;
-  const candidates = [];
-  let match = fenced.exec(text);
-  while (match) {
-    candidates.push(match[1]);
-    match = fenced.exec(text);
-  }
-  const trimmed = text.trim();
-  if (trimmed.startsWith("{")) {
-    candidates.push(trimmed);
-  }
-  for (const candidate of candidates.reverse()) {
-    try {
-      const parsed = JSON.parse(candidate.trim());
-      if (parsed && typeof parsed === "object" && parsed.recommendation) {
-        return parsed;
-      }
-    } catch {
-      continue;
-    }
-  }
-  return null;
+  return VERDICT_READER.fromReply(text);
 }
 
 function reviewPrompt({ rubric, blinding, variedFactor, reviewGuidance = "" }) {

@@ -8,6 +8,15 @@ const { EvaluationStore } = require("./evaluation-store");
 const { EvaluationWorkspace } = require("./evaluation-workspace");
 const { IsolatedAgentHome } = require("./evaluation-home");
 const { resolveCatalogRoot, resolveCliPaths, resolveStoreRoot } = require("./evaluation-paths");
+const {
+  AgentPartExecutor,
+  PartExecutorRegistry,
+  ScriptPartExecutor,
+} = require("./evaluation-score-executors");
+const { ScoreStore } = require("./evaluation-score-store");
+const { ScorecardLibrary } = require("./evaluation-scorecard");
+const { ScoringCopies } = require("./evaluation-scoring-copies");
+const { ScoringService } = require("./evaluation-scoring-service");
 
 const REVIEW_SANDBOX_ENV_VAR = "SKILL_MANAGER_CODEX_REVIEW_SANDBOX";
 const TASK_TIMEOUT_ENV_VAR = "SKILL_MANAGER_TASK_TIMEOUT_MINUTES";
@@ -58,6 +67,37 @@ function createEvaluationService({
     runner: new AgentRunner({ adapters: buildAdapters(cliPaths, env) }),
     checkRunner: new CheckRunner(),
     taskTimeoutMs: resolveTaskTimeoutMs({ env, override: taskTimeoutMs }),
+  });
+}
+
+function createScoringService({
+  appConfig = null,
+  userDataPath = null,
+  tempRootPath,
+  catalogRoot = null,
+  storeRoot = null,
+  env = process.env,
+} = {}) {
+  if (!tempRootPath) throw new Error("createScoringService needs a tempRootPath.");
+  const storeRootPath = resolveStoreRoot({ env, userDataPath, override: storeRoot });
+  const evaluationStore = new EvaluationStore({ rootPath: storeRootPath });
+  const checkRunner = new CheckRunner();
+  return new ScoringService({
+    evaluationStore,
+    scoreStore: new ScoreStore({ evaluationStore }),
+    scorecards: new ScorecardLibrary({
+      catalog: new EvaluationCatalog({ rootPath: resolveCatalogRoot({ env, override: catalogRoot }) }),
+    }),
+    executors: new PartExecutorRegistry({
+      script: new ScriptPartExecutor({ checkRunner }),
+      agent: new AgentPartExecutor({
+        runner: new AgentRunner({ adapters: buildAdapters(resolveCliPaths({ env, appConfig }), env) }),
+        isolatedHome: new IsolatedAgentHome({ env }),
+        checkRunner,
+      }),
+    }),
+    copies: new ScoringCopies({ tempRootPath }),
+    checkRunner,
   });
 }
 
@@ -114,6 +154,7 @@ function registerEvaluationIpc(ipcMain, { getService, setService, sendProgress, 
 
 module.exports = {
   createEvaluationService,
+  createScoringService,
   buildAdapters,
   registerEvaluationIpc,
   resolveTaskTimeoutMs,

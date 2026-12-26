@@ -10,6 +10,8 @@ const DEFINITIONS_DIRECTORY = "definitions";
 const ARM_RESULTS_DIRECTORY = "arm-results";
 const COMPARISONS_DIRECTORY = "comparisons";
 const VERSION_FILE_PATTERN = /^v(\d+)\.json$/;
+const ARM_RESULT_FILENAME = "arm.json";
+const RUN_DIRECTORY_PATTERN = /^run-\d+$/;
 
 class EvaluationStore {
   constructor({ rootPath, fileSystem = fs } = {}) {
@@ -125,17 +127,42 @@ class EvaluationStore {
     return path.join(this.armResultsPath(), id);
   }
 
+  armResultFile(id) {
+    return path.join(this.armResultDirectory(id), ARM_RESULT_FILENAME);
+  }
+
+  runDirectory(id, runIndex) {
+    return path.join(this.armResultDirectory(id), `run-${runIndex}`);
+  }
+
+  armResultIds() {
+    return listDirectoryNames(this.armResultsPath(), this.fileSystem);
+  }
+
+  workspaceDirectory(id, runIndex) {
+    return path.join(this.runDirectory(id, runIndex), "workspace");
+  }
+
+  // Older arm results do not record where their outputs were retained.
+  retainedWorkspacePath(armResult, runIndex) {
+    const run = armResult.runs.find((entry) => entry.runIndex === runIndex);
+    const retained = run && run.retained;
+    return (retained && retained.workspacePath) || this.workspaceDirectory(armResult.id, runIndex);
+  }
+
+  runDirectories(id) {
+    return listDirectoryNames(this.armResultDirectory(id), this.fileSystem)
+      .filter((name) => RUN_DIRECTORY_PATTERN.test(name))
+      .map((name) => path.join(this.armResultDirectory(id), name));
+  }
+
   // Retained run outputs are copied out of the temp workspace, never executed
   // from here, so the store can live wherever the user wants it.
   retainWorkspace(armResult, run) {
     if (!run.workspacePath || !this.fileSystem.existsSync(run.workspacePath)) {
       return null;
     }
-    const destination = path.join(
-      this.armResultDirectory(armResult.id),
-      `run-${run.runIndex}`,
-      "workspace"
-    );
+    const destination = this.workspaceDirectory(armResult.id, run.runIndex);
     this.fileSystem.mkdirSync(path.dirname(destination), { recursive: true });
     this.fileSystem.rmSync(destination, { recursive: true, force: true });
     this.fileSystem.cpSync(run.workspacePath, destination, { recursive: true });
@@ -147,19 +174,14 @@ class EvaluationStore {
     if (!transcriptPath || !this.fileSystem.existsSync(transcriptPath)) {
       return null;
     }
-    const destination = path.join(
-      this.armResultDirectory(armResult.id),
-      `run-${run.runIndex}`,
-      "transcript.jsonl"
-    );
+    const destination = path.join(this.runDirectory(armResult.id, run.runIndex), "transcript.jsonl");
     this.fileSystem.mkdirSync(path.dirname(destination), { recursive: true });
     this.fileSystem.copyFileSync(transcriptPath, destination);
     return destination;
   }
 
   saveArmResult(armResult, { retainWorkspaces = true } = {}) {
-    const directory = this.armResultDirectory(armResult.id);
-    if (this.fileSystem.existsSync(path.join(directory, "arm.json"))) {
+    if (this.fileSystem.existsSync(this.armResultFile(armResult.id))) {
       throw new EvaluationStoreError(
         `Arm result ${armResult.id} already exists; create a new arm result rather than ` +
           "overwriting a historical one."
@@ -173,14 +195,11 @@ class EvaluationStore {
       };
       payload.runs[index].retained = retained;
     }
-    return this.writeJsonAtomically(path.join(directory, "arm.json"), payload);
+    return this.writeJsonAtomically(this.armResultFile(armResult.id), payload);
   }
 
   loadArmResult(id) {
-    return this.readJson(
-      path.join(this.armResultDirectory(id), "arm.json"),
-      `Arm result ${id}`
-    );
+    return this.readJson(this.armResultFile(id), `Arm result ${id}`);
   }
 
   comparisonDirectory(id) {
@@ -226,8 +245,8 @@ class EvaluationStore {
     if (!this.fileSystem.existsSync(root)) {
       return [];
     }
-    return listDirectoryNames(root, this.fileSystem)
-      .filter((id) => this.fileSystem.existsSync(path.join(this.armResultDirectory(id), "arm.json")))
+    return this.armResultIds()
+      .filter((id) => this.fileSystem.existsSync(this.armResultFile(id)))
       .map((id) => this.loadArmResult(id))
       .filter((stored) =>
         Object.entries(filter).every(([key, value]) => value === undefined || stored[key] === value)

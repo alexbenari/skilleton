@@ -1,0 +1,67 @@
+{
+  "version": "2",
+  "parts": [
+    {
+      "id": "cost",
+      "kind": "script",
+      "script": "cost.js",
+      "timeoutMinutes": 2,
+      "measures": {
+        "durationMs": "lower",
+        "inputTokens": "lower",
+        "cachedInputTokens": "lower",
+        "cacheWriteInputTokens": "lower",
+        "outputTokens": "lower",
+        "reasoningOutputTokens": "lower",
+        "costUsd": "lower",
+        "deliveredInstructionBytes": "lower"
+      }
+    },
+    {
+      "id": "spec-fidelity",
+      "kind": "script",
+      "script": "probes.js",
+      "timeoutMinutes": 20,
+      "needsBuild": true,
+      "buildFailureMeasures": { "failedProbes": 116, "probes": 116 },
+      "measures": { "failedProbes": "lower", "probes": "higher" }
+    },
+    {
+      "id": "test-strength",
+      "kind": "agent",
+      "brief": "brief.md",
+      "role": "task",
+      "model": "claude-opus-5-5",
+      "effort": "high",
+      "timeoutMinutes": 150,
+      "measures": { "caughtShare": "higher", "excluded": "lower" }
+    },
+    {
+      "id": "extension-effort",
+      "kind": "agent",
+      "brief": "brief.md",
+      "role": "task",
+      "model": "claude-opus-5-5",
+      "effort": "high",
+      "timeoutMinutes": 120,
+      "followUp": { "script": "acceptance.js", "timeoutMinutes": 45 },
+      "measures": {
+        "existingFilesModified": "lower",
+        "existingTestsChanged": "lower",
+        "newFiles": "lower",
+        "requestsPassing": "higher"
+      }
+    },
+    {
+      "id": "design-review",
+      "kind": "agent",
+      "brief": "brief.md",
+      "role": "review",
+      "model": "claude-fable-5-2",
+      "effort": "high",
+      "blinded": true,
+      "timeoutMinutes": 90,
+      "measures": { "designScore": "higher" }
+    }
+  ]
+}

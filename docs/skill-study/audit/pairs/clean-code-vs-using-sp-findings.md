@@ -1,0 +1,7 @@
+# clean-code vs using-sp
+
+| # | clean-code instruction | using-sp instruction | Finding | Reason |
+|---|---|---|---|---|
+| 1 | `clean-code-08`: "do NOT invoke for … Typo fixes or one-line bug fixes where the change is obvious" (required) | `using-sp-02`: "If you think there is even a 1% chance a skill might apply to what you are doing, you ABSOLUTELY MUST invoke the skill." (required) | contradiction (cases: a change in one of clean-code's non-trigger categories where some chance remains that the skill applies) | `using-sp-21` also rejects "The skill is overkill". `using-sp-04` softens it: "If it turns out wrong for the situation, you don't have to use it", so there is no conflict if "invoke" only means "load". |
+| 2 | `clean-code-07`: "If you're unsure whether the change is non-trivial, ask: *would a reviewer pause on this hunk to think about it?* If yes, invoke." (required) | `using-sp-02`: "If you think there is even a 1% chance a skill might apply to what you are doing, you ABSOLUTELY MUST invoke the skill." (required) | overlap (partial: when unsure, invoke) | The thresholds differ: a reviewer would pause, against a 1% chance. |
+| 3 | `clean-code-60`: "Each function or method has one reason to change, expressible in one sentence with no "and also."" (required), first item of the "What "done" looks like" checklist | `using-sp-08`: "If it has a checklist, create a todo per item." (required) | related, no issue | using-sp adds a step to how clean-code's checklist is worked through. |

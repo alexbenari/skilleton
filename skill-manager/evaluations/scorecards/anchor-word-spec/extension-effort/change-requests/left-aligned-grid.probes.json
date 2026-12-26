@@ -1,0 +1,87 @@
+[
+  {
+    "id": "left-aligned-default",
+    "args": ["--layout", "LeftAlignedGrid", "--output", "{out}"],
+    "expect": {
+      "exitCode": 0,
+      "stdoutMatches": ["LeftAlignedGrid"],
+      "document": { "anchor": "mine", "allPermutations": true, "anchorLast": true, "rows": 8, "wordsPerRow": 3, "rowsLeftAligned": true }
+    }
+  },
+  {
+    "id": "case-insensitive-value",
+    "args": ["--layout", "leftalignedgrid", "--output", "{out}"],
+    "expect": {
+      "exitCode": 0,
+      "document": { "anchor": "mine", "allPermutations": true, "rows": 8, "wordsPerRow": 3, "rowsLeftAligned": true }
+    }
+  },
+  {
+    "id": "default-file-name",
+    "args": ["--layout", "LeftAlignedGrid"],
+    "expect": {
+      "exitCode": 0,
+      "document": { "defaultName": "mine-left-aligned-grid.docx", "anchor": "mine", "allPermutations": true }
+    }
+  },
+  {
+    "id": "with-acrostic",
+    "args": ["--layout", "LeftAlignedGrid", "--acrostic", "--columns", "6", "--output", "{out}"],
+    "expect": {
+      "exitCode": 0,
+      "document": { "anchor": "mine", "allPermutations": true, "rows": 4, "wordsPerRow": 6, "rowStarts": "mine", "rowsLeftAligned": true }
+    }
+  },
+  {
+    "id": "with-x-off-order",
+    "args": ["--layout", "LeftAlignedGrid", "--x-off-order", "4-3-2-0", "--output", "{out}"],
+    "expect": {
+      "exitCode": 0,
+      "document": { "anchor": "mine", "allPermutations": true, "anchorLast": true, "xOffBandOrder": [4, 3, 2, 0] }
+    }
+  },
+  {
+    "id": "explicit-columns",
+    "args": ["--layout", "LeftAlignedGrid", "--columns", "4", "--output", "{out}"],
+    "expect": {
+      "exitCode": 0,
+      "document": { "anchor": "mine", "allPermutations": true, "rows": 6, "wordsPerRow": 4 }
+    }
+  },
+  {
+    "id": "cell-width-inapplicable",
+    "args": ["--layout", "LeftAlignedGrid", "--cell-width", "90", "--output", "{out}"],
+    "expect": { "exitCode": 1, "noDocument": true, "outputMatches": ["cell[- ]?width"] }
+  },
+  {
+    "id": "item-width-inapplicable",
+    "args": ["--layout", "LeftAlignedGrid", "--item-width", "100", "--output", "{out}"],
+    "expect": { "exitCode": 1, "noDocument": true, "outputMatches": ["item[- ]?width"] }
+  },
+  {
+    "id": "too-wide-rejected",
+    "args": ["--layout", "LeftAlignedGrid", "--anchor", "abcde", "--output", "{out}"],
+    "expect": { "exitCode": 1, "noDocument": true }
+  },
+  {
+    "id": "help-lists-layout",
+    "args": ["--help"],
+    "expect": { "exitCode": 0, "stdoutMatches": ["LeftAlignedGrid"] }
+  },
+  {
+    "id": "existing-full-page-grid",
+    "args": ["--output", "{out}"],
+    "expect": {
+      "exitCode": 0,
+      "document": { "anchor": "mine", "allPermutations": true, "anchorLast": true, "rows": 8, "wordsPerRow": 3 }
+    }
+  },
+  {
+    "id": "existing-centered-grid",
+    "args": ["--layout", "CenteredGrid", "--output", "{out}"],
+    "expect": {
+      "exitCode": 0,
+      "document": { "anchor": "mine", "allPermutations": true, "rows": 8, "wordsPerRow": 3 }
+    }
+  }
+]

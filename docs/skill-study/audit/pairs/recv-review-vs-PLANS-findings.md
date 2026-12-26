@@ -1,0 +1,6 @@
+# recv-review vs PLANS
+
+| # | recv-review instruction | PLANS instruction | Finding | Reason |
+|---|---|---|---|---|
+| 1 | `recv-review-19`: "IF any item is unclear: STOP - do not implement anything yet" (required); `recv-review-20`: "ASK for clarification on unclear items" (required) | `PLANS-07`: "When executing an ExecPlan, do not ask the user for "next steps."" (required); `PLANS-08`: "Proceed to the next milestone." (required) | related, no issue | PLANS forbids asking what to do next; recv-review asks what a given review item means, so both can be followed. Neither says whether the rest of the milestone goes on while the answer is pending. |
+| 2 | `recv-review-33`: "IF conflicts with your human partner's prior decisions: Stop and discuss with your human partner first" (required) | `PLANS-16`: "When discussing an ExecPlan, keep decisions in the plan so someone can restart from the document alone." (required); `PLANS-21`: "Update it as progress happens, as discoveries are made, and as decisions change." (required) | related, no issue | In plan-driven work, the partner's prior decisions that recv-review checks against are in the plan's `Decision Log`, and a decision reached by discussing a review goes back there. |

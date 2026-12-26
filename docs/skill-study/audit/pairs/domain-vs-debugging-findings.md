@@ -1,0 +1,5 @@
+# domain vs debugging
+
+| # | domain instruction | debugging instruction | Finding | Reason |
+|---|---|---|---|---|
+| 1 | `domain-51`: "I'll use a `string` for the email — we validate it on input." → "Smart constructor instead. The type itself carries the proof; downstream code receives `EmailAddress`, not `string`, and never re-validates." (required); `domain-73`: "…the raw constructor is private or unavailable; downstream code receives an `EmailAddress` and never re-checks." (unclear) | `debugging-119`: "**Core principle:** Validate at EVERY layer data passes through." (required); `debugging-129`: "**Don't stop at one validation point.** Add checks at every layer." (required) | contradiction (cases: fixing a bug caused by an invalid value of a kind domain-modeling would give its own type, such as an email address or a directory path) | domain-modeling checks once, in the constructor, and forbids re-checks downstream; defense-in-depth adds a check at every layer the value passes. Both aim to make the bug impossible (`debugging-120`: "Make the bug structurally impossible."), by different means. `domain-73` is in the on-demand `principles.md`. |

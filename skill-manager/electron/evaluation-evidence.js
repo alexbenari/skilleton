@@ -111,6 +111,10 @@ class RunManifest {
     return this.status === "present";
   }
 
+  wasWritten() {
+    return this.status !== "missing";
+  }
+
   commandFor(step) {
     return this.steps[step] || null;
   }

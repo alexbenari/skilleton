@@ -49,7 +49,13 @@ function listFileNames(directoryPath, fileSystem = fs) {
     .sort();
 }
 
+// JSON saved by Windows tools may start with a byte order mark, which JSON.parse refuses.
+function readJsonFile(filePath, fileSystem = fs) {
+  return JSON.parse(fileSystem.readFileSync(filePath, "utf8").replace(/^\uFEFF/, ""));
+}
+
 module.exports = {
+  readJsonFile,
   readEntries,
   listDirectoryNames,
   listFileNames,

@@ -1,0 +1,6 @@
+# testing vs observability
+
+| # | testing instruction | observability instruction | Finding | Reason |
+|---|---|---|---|---|
+| 1 | `testing-T`: "Use when writing new tests, repairing a flaky or failing test, designing test data, naming a test, choosing what to assert, or writing test helpers/mocks/fixtures" (trigger) | `observability-11`: "do NOT invoke for … A test" (required) | related, no issue | observability leaves tests out; the two triggers do not claim the same work. |
+| 2 | `testing-71`: "any text you write into code (test data, comments, log messages, dialog strings, sample database rows) should be evaluated as if it will appear in front of the most conservative customer you have." (unclear) | `observability-48`: "**Content boundaries:** no secrets, no PII, no auth tokens in logs or traces (verified against `security-and-trust-boundaries`)." (required); `observability-22`: "**Log content boundaries belong to other skills.** What not to log (`security-and-trust-boundaries`) …" (unclear) | related, no issue | Both limit what a log line may contain: testing-discipline its tone, observability secrets and personal data. observability gives log content to `security-and-trust-boundaries` and does not name testing-discipline, whose rule reaches production log messages only in its on-demand `principles.md`. |

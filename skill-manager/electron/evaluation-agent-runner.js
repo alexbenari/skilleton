@@ -91,6 +91,13 @@ class RunRecord {
     return this.activationSignals.find((signal) => signal.subjectName === subjectName) || null;
   }
 
+  static fromJSON(raw) {
+    return new RunRecord({
+      ...raw,
+      activationSignals: (raw.activationSignals || []).map((signal) => new ActivationSignal(signal)),
+    });
+  }
+
   toJSON() {
     return {
       agent: this.agent,
@@ -160,6 +167,14 @@ class AgentRunner {
 
   async version(agent) {
     return this.adapterFor(agent).version();
+  }
+
+  async versionOrNull(agent) {
+    try {
+      return await this.version(agent);
+    } catch {
+      return null;
+    }
   }
 
   // The resolved path travels with the verdict, because "unavailable" is almost

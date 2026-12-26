@@ -5,3 +5,4 @@ Thumbs.db
 /skill-manager/scripts/__pycache__
 /skill-manager/scripts/__pycache__
 *.pyc
+/test-evidence/

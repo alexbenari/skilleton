@@ -1,0 +1,6 @@
+# build-tooling vs recv-review
+
+| # | build-tooling instruction | recv-review instruction | Finding | Reason |
+|---|---|---|---|---|
+| 1 | `build-tooling-53`: "Start with the smallest set that works" (required); `build-tooling-117`: "[The author's working strategy:] … and add more only when forced." (unclear) | `recv-review-39`: "If we don't need this feature, don't add it." (required) | related, no issue | The same restraint applied to different things: tools in build-tooling, features a reviewer asks for in recv-review. A reviewer asking for a new tool meets both, and they agree. |
+| 2 | `build-tooling-50`: "**Respect the project's existing tool conventions before recommending a new one.**" (required); `build-tooling-87`: ""I'll add this new framework alongside the one we already use — it's better." → … Respect the existing convention or change it deliberately, with the team." (required) | `recv-review-49`: "Push back when: … - Conflicts with your human partner's architectural decisions" (required); `recv-review-53`: "How to push back: … - Involve your human partner if architectural" (required) | related, no issue | A reviewer's request to replace an established tool meets both; each keeps the swap from being made without the team or the human partner. |

@@ -1,6 +1,8 @@
 const childProcess = require("child_process");
 const path = require("path");
 
+const { JsonResultReader } = require("./evaluation-json-result");
+
 class EvaluationCheckError extends Error {}
 
 const CHECK_STATUSES = ["pass", "fail", "error"];
@@ -37,11 +39,8 @@ class CheckResult {
     output = "",
     reason = null,
   }) {
-    if (!CHECK_STATUSES.includes(status)) {
-      throw new EvaluationCheckError(
-        `Check status must be one of ${CHECK_STATUSES.join(", ")}, received ${JSON.stringify(status)}.`
-      );
-    }
+    const problem = CheckResult.statusProblem(status);
+    if (problem) throw new EvaluationCheckError(problem);
     this.checkId = checkId;
     this.kind = kind;
     this.status = status;
@@ -54,6 +53,11 @@ class CheckResult {
     this.output = output;
     this.reason = reason;
     Object.freeze(this);
+  }
+
+  static statusProblem(status) {
+    if (CHECK_STATUSES.includes(status)) return null;
+    return `Status must be one of ${CHECK_STATUSES.join(", ")}, received ${JSON.stringify(status)}.`;
   }
 
   passed() {
@@ -103,29 +107,42 @@ function manifestVerdict({ step, exitCode, stdout = "", stderr = "" }) {
   };
 }
 
-// A check script prints one JSON object; progress chatter before it is tolerated
-// so a scenario author is not forced to silence their own tooling.
-function parseCheckOutput(stdout) {
-  const trimmed = stdout.trim();
-  if (trimmed === "") {
-    return null;
+const CHECK_RESULT_READER = new JsonResultReader((parsed) => CHECK_STATUSES.includes(parsed.status));
+
+// What running a script came to: the JSON result it printed, or why there is none.
+class ScriptRun {
+  constructor({ stdout, stderr, exitCode, report, failure }) {
+    this.stdout = stdout;
+    this.stderr = stderr;
+    this.exitCode = exitCode;
+    this.report = report;
+    this.failure = failure;
+    Object.freeze(this);
   }
-  const candidates = [trimmed, ...trimmed.split(/\r?\n/).reverse()];
-  for (const candidate of candidates) {
-    const text = candidate.trim();
-    if (!text.startsWith("{")) {
-      continue;
+
+  static of(outcome, { label, timeoutMs }) {
+    const base = { stdout: outcome.stdout, stderr: outcome.stderr, exitCode: outcome.exitCode, report: null };
+    if (outcome.timedOut) {
+      const summary = `${label} exceeded ${timeoutMs / 1000}s and was stopped.`;
+      return new ScriptRun({ ...base, failure: { reason: "timeout", summary } });
     }
-    try {
-      const parsed = JSON.parse(text);
-      if (parsed && typeof parsed === "object" && CHECK_STATUSES.includes(parsed.status)) {
-        return parsed;
-      }
-    } catch {
-      continue;
+    if (outcome.spawnError) {
+      const summary = `${label} could not start: ${outcome.spawnError}`;
+      return new ScriptRun({ ...base, failure: { reason: "spawn-failed", summary } });
     }
+    const report = CHECK_RESULT_READER.fromOutput(outcome.stdout);
+    if (report) return new ScriptRun({ ...base, report, failure: null });
+    const summary = `${label} printed no JSON result object.`;
+    return new ScriptRun({ ...base, failure: { reason: "unparseable-output", summary } });
   }
-  return null;
+
+  endedNormally() {
+    return !this.failure || this.failure.reason === "unparseable-output";
+  }
+
+  output() {
+    return `${this.stdout}${this.stderr}`;
+  }
 }
 
 class CheckRunner {
@@ -158,6 +175,10 @@ class CheckRunner {
         shell: check.shell || DEFAULT_SHELL,
       };
     }
+    return this.resolveManifestStep(check.manifestStep(), context);
+  }
+
+  resolveManifestStep(step, context) {
     const manifest = context.manifest;
     if (!manifest || !manifest.isPresent()) {
       return {
@@ -167,7 +188,6 @@ class CheckRunner {
         },
       };
     }
-    const step = check.manifestStep();
     const command = manifest.commandFor(step);
     if (!command) {
       return {
@@ -191,70 +211,77 @@ class CheckRunner {
         reason: resolved.unavailable.reason,
       });
     }
-    const invocation = this.resolveShell(resolved.shell)(resolved.command);
     const startedAt = Date.now();
-    const outcome = await this.execute(invocation.file, invocation.args, {
+    const run = await this.runScript(this.resolveShell(resolved.shell)(resolved.command), {
       cwd: context.workspacePath,
       timeoutMs: check.timeoutSeconds * 1000,
-      verbatim: Boolean(invocation.verbatim),
-      env: {
-        ...process.env,
-        EVALUATION_WORKSPACE: context.workspacePath,
-        EVALUATION_CHECKS_DIR: context.checksPath || "",
-      },
+      env: this.environment(context),
+      label: `Check ${check.id}`,
     });
-    const durationMs = Date.now() - startedAt;
     const base = {
       checkId: check.id,
       kind: check.kind,
       command: resolved.command,
       shell: resolved.shell,
-      exitCode: outcome.exitCode,
-      durationMs,
-      output: tail(`${outcome.stdout}${outcome.stderr}`),
+      exitCode: run.exitCode,
+      durationMs: Date.now() - startedAt,
+      output: tail(run.output()),
     };
-    if (outcome.timedOut) {
-      return new CheckResult({
-        ...base,
-        status: "error",
-        reason: "timeout",
-        summary: `Check ${check.id} exceeded ${check.timeoutSeconds}s and was stopped.`,
-      });
-    }
-    if (outcome.spawnError) {
-      return new CheckResult({
-        ...base,
-        status: "error",
-        reason: "spawn-failed",
-        summary: `Check ${check.id} could not start: ${outcome.spawnError}`,
-      });
-    }
-    const parsed = parseCheckOutput(outcome.stdout);
-    if (!parsed && check.isManifestCommand()) {
+    if (!run.report && check.isManifestCommand() && run.endedNormally()) {
       return new CheckResult({
         ...base,
         ...manifestVerdict({
           step: check.manifestStep(),
-          exitCode: outcome.exitCode,
-          stdout: outcome.stdout,
-          stderr: outcome.stderr,
+          exitCode: run.exitCode,
+          stdout: run.stdout,
+          stderr: run.stderr,
         }),
       });
     }
-    if (!parsed) {
-      return new CheckResult({
-        ...base,
-        status: "error",
-        reason: "unparseable-output",
-        summary: `Check ${check.id} printed no JSON result object.`,
-      });
+    if (run.failure) {
+      return new CheckResult({ ...base, status: "error", reason: run.failure.reason, summary: run.failure.summary });
     }
     return new CheckResult({
       ...base,
-      status: parsed.status,
-      summary: parsed.summary || "",
-      findings: Array.isArray(parsed.findings) ? parsed.findings : [],
+      status: run.report.status,
+      summary: run.report.summary || "",
+      findings: Array.isArray(run.report.findings) ? run.report.findings : [],
     });
+  }
+
+  // A manifest step speaks through its exit code; the first step that does not pass stops the rest.
+  async runManifestSteps(steps, context, timeoutMs) {
+    let output = "";
+    for (const step of steps) {
+      const resolved = this.resolveManifestStep(step, context);
+      if (resolved.unavailable && resolved.unavailable.reason === "manifest-step-missing") continue;
+      if (resolved.unavailable) return { passed: false, summary: resolved.unavailable.detail, output };
+      const run = await this.runScript(this.resolveShell(resolved.shell)(resolved.command), {
+        cwd: context.workspacePath,
+        timeoutMs,
+        env: this.environment(context),
+        label: `The ${step} command`,
+      });
+      output += `> ${resolved.command}\n${run.output()}\n`;
+      if (!run.endedNormally()) return { passed: false, summary: run.failure.summary, output };
+      const verdict = manifestVerdict({ step, exitCode: run.exitCode, stdout: run.stdout, stderr: run.stderr });
+      if (verdict.status !== "pass") return { passed: false, summary: verdict.summary, output };
+    }
+    return { passed: true, summary: "", output };
+  }
+
+  environment({ workspacePath, checksPath }, extra = {}) {
+    return {
+      ...process.env,
+      EVALUATION_WORKSPACE: workspacePath,
+      EVALUATION_CHECKS_DIR: checksPath || "",
+      ...extra,
+    };
+  }
+
+  async runScript({ file, args, verbatim = false }, { cwd, timeoutMs, env, label }) {
+    const outcome = await this.execute(file, args, { cwd, timeoutMs, env, verbatim });
+    return ScriptRun.of(outcome, { label, timeoutMs });
   }
 
   execute(file, args, { cwd, timeoutMs, env, verbatim = false }) {
@@ -314,6 +341,6 @@ module.exports = {
   CHECK_STATUSES,
   SHELL_INVOCATIONS,
   DEFAULT_SHELL,
-  parseCheckOutput,
+  CHECK_RESULT_READER,
   manifestVerdict,
 };

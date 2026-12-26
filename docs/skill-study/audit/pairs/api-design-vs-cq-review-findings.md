@@ -1,0 +1,6 @@
+# api-design vs cq-review
+
+| # | api-design instruction | cq-review instruction | Finding | Reason |
+|---|---|---|---|---|
+| 1 | `api-design-09`: "Invoke when you're about to: … Change an existing public signature (parameter order, optionality, return type, thrown errors)" (required); `api-design-15`: "do NOT invoke for … Fixing a bug inside an existing function without changing its signature, parameters, return type, or error contract" (required) | `cq-review-09`: "changes a signature or public interface that has callers" (counts as non-trivial) (required); `cq-review-15`: "Skip … a localized fix inside one function that leaves its signature unchanged." (required) | related, no issue | Both draw the line at whether the signature changes: api-design before the change is written, cq-review after it builds and passes. |
+| 2 | `api-design-73`: "If any box is unchecked, you are not done. Either finish, or revert and re-plan." (required) | `cq-review-05`: "… after it builds and its tests pass, and before reporting it done or committing it." (required) | related, no issue | Two gates before "done" with different standards: api-design's own checklist, and `coding-quality.md` (`cq-review-01`). |

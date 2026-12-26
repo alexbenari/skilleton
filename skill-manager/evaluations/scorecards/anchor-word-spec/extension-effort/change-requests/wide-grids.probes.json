@@ -1,0 +1,71 @@
+[
+  {
+    "id": "strict-slot-machine",
+    "args": ["--lock-order", "3,2,4", "--output", "{out}"],
+    "expect": {
+      "exitCode": 0,
+      "document": { "anchor": "mine", "words": 15, "anchorLast": true, "rows": 3, "wordsPerRow": 5 }
+    }
+  },
+  {
+    "id": "all-permutations-slot-machine",
+    "args": ["--lock-order", "3,2,4", "--coverage", "AllPermutations", "--output", "{out}"],
+    "expect": {
+      "exitCode": 0,
+      "document": { "anchor": "mine", "allPermutations": true, "anchorLast": true, "rows": 4, "wordsPerRow": 6 }
+    }
+  },
+  {
+    "id": "two-character-anchor",
+    "args": ["--anchor", "ab", "--output", "{out}"],
+    "expect": {
+      "exitCode": 0,
+      "document": { "anchor": "ab", "allPermutations": true, "anchorLast": true, "rows": 1, "wordsPerRow": 2 }
+    }
+  },
+  {
+    "id": "five-character-anchor",
+    "args": ["--anchor", "abcde", "--font-size", "8", "--output", "{out}"],
+    "expect": {
+      "exitCode": 0,
+      "document": { "anchor": "abcde", "allPermutations": true, "anchorLast": true, "rows": 10, "wordsPerRow": 12 }
+    }
+  },
+  {
+    "id": "acrostic-longer-than-rows",
+    "args": ["--anchor", "ab", "--acrostic", "--acrostic-target", "ba", "--output", "{out}"],
+    "expect": { "exitCode": 1, "noDocument": true }
+  },
+  {
+    "id": "acrostic-fits-one-row",
+    "args": ["--anchor", "ab", "--acrostic", "--acrostic-target", "b", "--output", "{out}"],
+    "expect": {
+      "exitCode": 0,
+      "document": { "anchor": "ab", "allPermutations": true, "rows": 1, "wordsPerRow": 2, "rowStarts": "b" }
+    }
+  },
+  {
+    "id": "existing-default",
+    "args": ["--output", "{out}"],
+    "expect": {
+      "exitCode": 0,
+      "document": { "anchor": "mine", "allPermutations": true, "anchorLast": true, "rows": 8, "wordsPerRow": 3 }
+    }
+  },
+  {
+    "id": "existing-three-letter-anchor",
+    "args": ["--anchor", "cat", "--output", "{out}"],
+    "expect": {
+      "exitCode": 0,
+      "document": { "anchor": "cat", "allPermutations": true, "anchorLast": true, "rows": 2, "wordsPerRow": 3 }
+    }
+  },
+  {
+    "id": "existing-explicit-columns",
+    "args": ["--lock-order", "3,2,4", "--columns", "3", "--output", "{out}"],
+    "expect": {
+      "exitCode": 0,
+      "document": { "anchor": "mine", "words": 15, "anchorLast": true, "rows": 5, "wordsPerRow": 3 }
+    }
+  }
+]

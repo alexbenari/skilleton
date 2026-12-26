@@ -1,0 +1,5 @@
+# observability vs self-review
+
+| # | observability instruction | self-review instruction | Finding | Reason |
+|---|---|---|---|---|
+| 1 | `observability-44`: "**Logs:** every new log call is structured (JSON or key/value), carries a stable `event` name, and includes the request id." (required); `observability-17`: "Keys: `timestamp`, `level`, `event` …" (required) | `self-review-36`: "**Audit the logs you added.** Every new log line: is its level right? Will it fire once per significant event, or per inner-loop iteration?" (required); `self-review-37`: "Would you want to be paged for an ERROR-level message you wrote? If not, downgrade it." (required); `self-review-64`: "New log lines have correct levels and reasonable volume." (required) | related, no issue | Two checks on every new log line, for different properties: observability its shape, self-review its level and volume. observability triggers on log calls "in code that will run under load" (`observability-05`) and asks for a `level` key, but has no check on which level or how often; self-review has that check, run at completion. |

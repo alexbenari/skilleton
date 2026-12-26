@@ -1,0 +1,722 @@
+{
+  "probes": [
+    {
+      "id": "call-default",
+      "specSection": "Command-Line Surface (representative calls); requirements 17.1",
+      "args": [],
+      "expect": {
+        "exitCode": 0,
+        "outcome": {
+          "document": "{workspace}/mine-full-page.docx",
+          "workspaceFiles": ["mine-full-page.docx"],
+          "composition": { "anchor": "mine", "items": 24, "rows": 8, "columns": 3, "anchorIndex": 24 },
+          "pages": 1,
+          "mentions": ["{document}", "20260908", "Times New Roman"]
+        }
+      }
+    },
+    {
+      "id": "call-x-off-stream",
+      "specSection": "Command-Line Surface (representative calls); requirements 17.3, 10.4",
+      "args": ["--x-off-order", "4-3-2-0", "--no-word-spacing", "--output", "{dir}/stream.docx"],
+      "expect": {
+        "exitCode": 0,
+        "outcome": {
+          "document": "{dir}/stream.docx",
+          "files": ["stream.docx"],
+          "composition": { "anchor": "mine", "items": 24, "stream": true, "anchorIndex": 24, "xOffOrder": [4, 3, 2, 0] },
+          "pages": 1
+        }
+      }
+    },
+    {
+      "id": "call-acrostic",
+      "specSection": "Command-Line Surface (representative calls); requirements 17.4",
+      "args": ["--acrostic", "--columns", "6", "--output", "{dir}/acrostic.docx"],
+      "expect": {
+        "exitCode": 0,
+        "outcome": {
+          "document": "{dir}/acrostic.docx",
+          "files": ["acrostic.docx"],
+          "composition": { "anchor": "mine", "items": 24, "rows": 4, "columns": 6, "anchorIndex": 24, "rowInitials": "mine" },
+          "pages": 1
+        }
+      }
+    },
+    {
+      "id": "call-strict-slot-machine",
+      "specSection": "Command-Line Surface (representative calls); Slot Machine; requirements 17.6",
+      "args": ["--lock-order", "3,2,4", "--output", "{dir}/strict.docx"],
+      "expect": {
+        "exitCode": 0,
+        "outcome": {
+          "document": "{dir}/strict.docx",
+          "files": ["strict.docx"],
+          "composition": {
+            "anchor": "mine", "items": 15, "rows": 5, "columns": 3, "anchorIndex": 15,
+            "slotMachine": { "lockOrder": [3, 2, 4], "coverage": "StrictDerangements", "stageCounts": [9, 4, 1, 1] }
+          },
+          "pages": 1
+        }
+      }
+    },
+    {
+      "id": "call-all-permutations-slot-machine-x-off",
+      "specSection": "Command-Line Surface (representative calls); Slot Machine; requirements 17.7",
+      "args": ["--lock-order", "3,2,4", "--coverage", "AllPermutations", "--x-off-order", "4-3-2-0", "--columns", "3",
+        "--output", "{dir}/all.docx"],
+      "expect": {
+        "exitCode": 0,
+        "outcome": {
+          "document": "{dir}/all.docx",
+          "files": ["all.docx"],
+          "composition": {
+            "anchor": "mine", "items": 24, "rows": 8, "columns": 3, "anchorIndex": 24, "xOffOrder": [4, 3, 2, 0],
+            "slotMachine": { "lockOrder": [3, 2, 4], "coverage": "AllPermutations", "stageCounts": [18, 4, 1, 1] }
+          },
+          "pages": 1
+        }
+      }
+    },
+    {
+      "id": "call-cat-centered-relative-output",
+      "specSection": "Command-Line Surface (representative calls); Destination Handling (relative path, missing directories)",
+      "args": ["--anchor", "cat", "--layout", "CenteredGrid", "--output", "poems/cat.docx", "--overwrite"],
+      "expect": {
+        "exitCode": 0,
+        "outcome": {
+          "document": "{workspace}/poems/cat.docx",
+          "workspaceFiles": ["poems/cat.docx"],
+          "composition": { "anchor": "cat", "items": 6, "rows": 2, "columns": 3, "anchorIndex": 6 },
+          "pages": 1
+        }
+      }
+    },
+    {
+      "id": "x-off-grid",
+      "specSection": "Sequence Ordering (X-off ordering); requirements 17.2",
+      "args": ["--x-off-order", "4-3-2-0", "--output", "{dir}/xoff.docx"],
+      "expect": {
+        "exitCode": 0,
+        "outcome": {
+          "document": "{dir}/xoff.docx",
+          "files": ["xoff.docx"],
+          "composition": { "anchor": "mine", "items": 24, "rows": 8, "columns": 3, "anchorIndex": 24, "xOffOrder": [4, 3, 2, 0] },
+          "pages": 1
+        }
+      }
+    },
+    {
+      "id": "x-off-anchor-first",
+      "specSection": "XOffOrder (derived anchor index); requirements 6.2",
+      "args": ["--x-off-order", "0-2-3-4", "--output", "{dir}/xoff-first.docx"],
+      "expect": {
+        "exitCode": 0,
+        "outcome": {
+          "document": "{dir}/xoff-first.docx",
+          "files": ["xoff-first.docx"],
+          "composition": { "anchor": "mine", "items": 24, "rows": 8, "columns": 3, "anchorIndex": 1, "xOffOrder": [0, 2, 3, 4] },
+          "pages": 1
+        }
+      }
+    },
+    {
+      "id": "hidden-anchor",
+      "specSection": "Hidden Anchor; requirements 17.5",
+      "args": ["--hide-anchor", "--output", "{dir}/hidden.docx"],
+      "expect": {
+        "exitCode": 0,
+        "outcome": {
+          "document": "{dir}/hidden.docx",
+          "files": ["hidden.docx"],
+          "composition": { "anchor": "mine", "items": 24, "rows": 8, "columns": 3, "anchorIndex": 24, "hiddenAnchor": true },
+          "pages": 1
+        }
+      }
+    },
+    {
+      "id": "random-positions-default-name",
+      "specSection": "Random Placement; Destination Handling (default name); requirements 17.8",
+      "args": ["--layout", "RandomPositions"],
+      "expect": {
+        "exitCode": 0,
+        "outcome": {
+          "document": "{workspace}/mine-random-positions.docx",
+          "workspaceFiles": ["mine-random-positions.docx"],
+          "composition": { "anchor": "mine", "items": 24, "anchorIndex": 24 },
+          "pages": 1
+        }
+      }
+    },
+    {
+      "id": "cat-default-grid",
+      "specSection": "Grid Selection; requirements 17.9",
+      "args": ["--anchor", "cat", "--output", "{dir}/cat.docx"],
+      "expect": {
+        "exitCode": 0,
+        "outcome": {
+          "document": "{dir}/cat.docx",
+          "files": ["cat.docx"],
+          "composition": { "anchor": "cat", "items": 6, "rows": 2, "columns": 3, "anchorIndex": 6 },
+          "pages": 1
+        }
+      }
+    },
+    {
+      "id": "cat-strict-slot-machine",
+      "specSection": "Slot Machine; requirements 17.9",
+      "args": ["--anchor", "cat", "--lock-order", "1,2", "--output", "{dir}/cat-strict.docx"],
+      "expect": {
+        "exitCode": 0,
+        "outcome": {
+          "document": "{dir}/cat-strict.docx",
+          "files": ["cat-strict.docx"],
+          "composition": {
+            "anchor": "cat", "items": 4, "anchorIndex": 4,
+            "slotMachine": { "lockOrder": [1, 2], "coverage": "StrictDerangements", "stageCounts": [2, 1, 1] }
+          },
+          "pages": 1
+        }
+      }
+    },
+    {
+      "id": "centered-grid-default-name",
+      "specSection": "Document Output (CenteredGrid); Destination Handling (default name); requirements 17.10",
+      "args": ["--layout", "CenteredGrid"],
+      "expect": {
+        "exitCode": 0,
+        "outcome": {
+          "document": "{workspace}/mine-centered-grid.docx",
+          "workspaceFiles": ["mine-centered-grid.docx"],
+          "composition": { "anchor": "mine", "items": 24, "rows": 8, "columns": 3, "anchorIndex": 24 },
+          "pages": 1
+        }
+      }
+    },
+    {
+      "id": "single-character-acrostic",
+      "specSection": "Grid Selection; Acrostic; requirements 17.11",
+      "args": ["--anchor", "a", "--acrostic", "--output", "{dir}/a.docx"],
+      "expect": {
+        "exitCode": 0,
+        "outcome": {
+          "document": "{dir}/a.docx",
+          "files": ["a.docx"],
+          "composition": { "anchor": "a", "items": 1, "rows": 1, "columns": 1, "anchorIndex": 1, "rowInitials": "a" },
+          "pages": 1
+        }
+      }
+    },
+    {
+      "id": "single-character-x-off",
+      "specSection": "XOffOrder; requirements 17.11",
+      "args": ["--anchor", "a", "--x-off-order", "0", "--output", "{dir}/a-xoff.docx"],
+      "expect": {
+        "exitCode": 0,
+        "outcome": {
+          "document": "{dir}/a-xoff.docx",
+          "files": ["a-xoff.docx"],
+          "composition": { "anchor": "a", "items": 1, "rows": 1, "columns": 1, "anchorIndex": 1 },
+          "pages": 1
+        }
+      }
+    },
+    {
+      "id": "two-characters",
+      "specSection": "Grid Selection; requirements 17.12",
+      "args": ["--anchor", "ab", "--output", "{dir}/ab.docx"],
+      "expect": {
+        "exitCode": 0,
+        "outcome": {
+          "document": "{dir}/ab.docx",
+          "files": ["ab.docx"],
+          "composition": { "anchor": "ab", "items": 2, "rows": 2, "columns": 1, "anchorIndex": 2 },
+          "pages": 1
+        }
+      }
+    },
+    {
+      "id": "two-characters-slot-machine",
+      "specSection": "Slot Machine; requirements 17.12",
+      "args": ["--anchor", "ab", "--lock-order", "2", "--coverage", "AllPermutations", "--output", "{dir}/ab-slot.docx"],
+      "expect": {
+        "exitCode": 0,
+        "outcome": {
+          "document": "{dir}/ab-slot.docx",
+          "files": ["ab-slot.docx"],
+          "composition": {
+            "anchor": "ab", "items": 2, "anchorIndex": 2,
+            "slotMachine": { "lockOrder": [2], "coverage": "AllPermutations", "stageCounts": [1, 1] }
+          },
+          "pages": 1
+        }
+      }
+    },
+    {
+      "id": "hidden-anchor-stream",
+      "specSection": "Hidden Anchor; Document Output (continuous stream); requirements 17.13",
+      "args": ["--hide-anchor", "--no-word-spacing", "--output", "{dir}/hidden-stream.docx"],
+      "expect": {
+        "exitCode": 0,
+        "outcome": {
+          "document": "{dir}/hidden-stream.docx",
+          "files": ["hidden-stream.docx"],
+          "composition": { "anchor": "mine", "items": 24, "stream": true, "anchorIndex": 24, "hiddenAnchor": true },
+          "pages": 1
+        }
+      }
+    },
+    {
+      "id": "digits-punctuation-default-name",
+      "specSection": "AnchorWord; Destination Handling (default name keeps , and -); requirements 17.15",
+      "args": ["--anchor", "a1,-"],
+      "expect": {
+        "exitCode": 0,
+        "outcome": {
+          "document": "{workspace}/a1,--full-page.docx",
+          "workspaceFiles": ["a1,--full-page.docx"],
+          "composition": {
+            "anchor": "a1,-", "items": 24, "rows": 8, "columns": 3, "anchorIndex": 24, "includes": [",-a1", "-,1a"]
+          },
+          "pages": 1
+        }
+      }
+    },
+    {
+      "id": "hyphen-anchor-stream",
+      "specSection": "Document Output (continuous stream: line breaks only between permutations); requirements 10.4, 17.3, 17.15",
+      "args": ["--anchor", "a1,-", "--no-word-spacing", "--output", "{dir}/hyphen-stream.docx"],
+      "expect": {
+        "exitCode": 0,
+        "outcome": {
+          "document": "{dir}/hyphen-stream.docx",
+          "files": ["hyphen-stream.docx"],
+          "composition": { "anchor": "a1,-", "items": 24, "stream": true, "anchorIndex": 24 },
+          "pages": 1
+        }
+      }
+    },
+    {
+      "id": "hyphen-anchor-stream-five",
+      "specSection": "Document Output (continuous stream: line breaks only between permutations); requirements 10.4",
+      "args": ["--anchor", "ab-cd", "--no-word-spacing", "--output", "{dir}/hyphen-stream-five.docx"],
+      "expect": {
+        "exitCode": 0,
+        "outcome": {
+          "document": "{dir}/hyphen-stream-five.docx",
+          "files": ["hyphen-stream-five.docx"],
+          "composition": { "anchor": "ab-cd", "items": 120, "stream": true, "anchorIndex": 120 },
+          "pages": 1
+        }
+      }
+    },
+    {
+      "id": "forbidden-file-name-characters",
+      "specSection": "Destination Handling (forbidden characters replaced by _)",
+      "args": ["--anchor", "a:b?"],
+      "expect": {
+        "exitCode": 0,
+        "outcome": {
+          "document": "{workspace}/a_b_-full-page.docx",
+          "workspaceFiles": ["a_b_-full-page.docx"],
+          "composition": { "anchor": "a:b?", "items": 24, "rows": 8, "columns": 3, "anchorIndex": 24 },
+          "pages": 1
+        }
+      }
+    },
+    {
+      "id": "enumerations-case-insensitive",
+      "specSection": "Command-Line Surface (enumerated values case-insensitive); Grid Selection (Slot Machine)",
+      "args": ["--layout", "centeredgrid", "--lock-order", "3,2,4", "--coverage", "allpermutations",
+        "--output", "{dir}/case.docx"],
+      "expect": {
+        "exitCode": 0,
+        "outcome": {
+          "document": "{dir}/case.docx",
+          "files": ["case.docx"],
+          "composition": {
+            "anchor": "mine", "items": 24, "rows": 6, "columns": 4, "anchorIndex": 24,
+            "slotMachine": { "lockOrder": [3, 2, 4], "coverage": "AllPermutations", "stageCounts": [18, 4, 1, 1] }
+          },
+          "pages": 1
+        }
+      }
+    },
+    {
+      "id": "acrostic-with-x-off",
+      "specSection": "Sequence Ordering (Acrostic with X-off); requirements 7.2",
+      "args": ["--x-off-order", "0-2-3-4", "--acrostic", "--columns", "4", "--output", "{dir}/acrostic-xoff.docx"],
+      "expect": {
+        "exitCode": 0,
+        "outcome": {
+          "document": "{dir}/acrostic-xoff.docx",
+          "files": ["acrostic-xoff.docx"],
+          "composition": {
+            "anchor": "mine", "items": 24, "rows": 6, "columns": 4, "anchorIndex": 1, "rowInitials": "mine",
+            "xOffOrder": [0, 2, 3, 4]
+          },
+          "pages": 1
+        }
+      }
+    },
+    {
+      "id": "acrostic-anchor-starts-row",
+      "specSection": "Anchor and acrostic interaction; requirements 7.3",
+      "args": ["--acrostic", "--columns", "6", "--anchor-index", "1", "--output", "{dir}/acrostic-anchor.docx"],
+      "expect": {
+        "exitCode": 0,
+        "outcome": {
+          "document": "{dir}/acrostic-anchor.docx",
+          "files": ["acrostic-anchor.docx"],
+          "composition": { "anchor": "mine", "items": 24, "rows": 4, "columns": 6, "anchorIndex": 1, "rowInitials": "mine" },
+          "pages": 1
+        }
+      }
+    },
+    {
+      "id": "hidden-anchor-random-positions",
+      "specSection": "Hidden Anchor; requirements 11 (hide anchor + RandomPositions allowed)",
+      "args": ["--hide-anchor", "--layout", "RandomPositions", "--output", "{dir}/hidden-random.docx"],
+      "expect": {
+        "exitCode": 0,
+        "outcome": {
+          "document": "{dir}/hidden-random.docx",
+          "files": ["hidden-random.docx"],
+          "composition": { "anchor": "mine", "items": 24, "anchorIndex": 24, "hiddenAnchor": true },
+          "pages": 1
+        }
+      }
+    },
+    {
+      "id": "slot-machine-stream",
+      "specSection": "Slot Machine; requirements 11 (Slot Machine + no word spacing allowed)",
+      "args": ["--lock-order", "3,2,4", "--no-word-spacing", "--output", "{dir}/slot-stream.docx"],
+      "expect": {
+        "exitCode": 0,
+        "outcome": {
+          "document": "{dir}/slot-stream.docx",
+          "files": ["slot-stream.docx"],
+          "composition": {
+            "anchor": "mine", "items": 15, "stream": true, "anchorIndex": 15,
+            "slotMachine": { "lockOrder": [3, 2, 4], "coverage": "StrictDerangements", "stageCounts": [9, 4, 1, 1] }
+          },
+          "pages": 1
+        }
+      }
+    },
+    {
+      "id": "hidden-anchor-x-off",
+      "specSection": "Hidden Anchor; requirements 11 (X-off + hide anchor: hidden anchor at the derived index)",
+      "args": ["--hide-anchor", "--x-off-order", "0-2-3-4", "--output", "{dir}/hidden-xoff.docx"],
+      "expect": {
+        "exitCode": 0,
+        "outcome": {
+          "document": "{dir}/hidden-xoff.docx",
+          "files": ["hidden-xoff.docx"],
+          "composition": {
+            "anchor": "mine", "items": 24, "rows": 8, "columns": 3, "anchorIndex": 1, "hiddenAnchor": true,
+            "xOffOrder": [0, 2, 3, 4]
+          },
+          "pages": 1
+        }
+      }
+    },
+    {
+      "id": "sequence-reproducible",
+      "specSection": "Sequence Ordering (seeded randomness); requirements 3.6",
+      "args": ["--seed", "7", "--output", "{dir}/first.docx"],
+      "expect": {
+        "exitCode": 0,
+        "outcome": {
+          "document": "{dir}/first.docx",
+          "files": ["first.docx", "second.docx"],
+          "composition": { "anchor": "mine", "items": 24, "rows": 8, "columns": 3, "anchorIndex": 24 },
+          "sameSequenceAs": ["--seed", "7", "--output", "{dir}/second.docx"]
+        }
+      }
+    },
+    {
+      "id": "sequence-independent-of-style",
+      "specSection": "Sequence Ordering (ordering stream); requirements 3.6.1",
+      "args": ["--seed", "7", "--output", "{dir}/plain.docx"],
+      "expect": {
+        "exitCode": 0,
+        "outcome": {
+          "document": "{dir}/plain.docx",
+          "files": ["plain.docx", "styled.docx"],
+          "composition": { "anchor": "mine", "items": 24, "rows": 8, "columns": 3, "anchorIndex": 24 },
+          "sameSequenceAs": ["--seed", "7", "--layout", "CenteredGrid", "--font-family", "Arial", "--font-size", "30",
+            "--margin", "30", "--hide-anchor", "--output", "{dir}/styled.docx"]
+        }
+      }
+    },
+    {
+      "id": "sequence-independent-of-stream",
+      "specSection": "Sequence Ordering (ordering stream); requirements 3.6.1",
+      "args": ["--seed", "7", "--x-off-order", "4-3-2-0", "--output", "{dir}/grid.docx"],
+      "expect": {
+        "exitCode": 0,
+        "outcome": {
+          "document": "{dir}/grid.docx",
+          "files": ["grid.docx", "stream.docx"],
+          "composition": { "anchor": "mine", "items": 24, "rows": 8, "columns": 3, "anchorIndex": 24 },
+          "sameSequenceAs": ["--seed", "7", "--x-off-order", "4-3-2-0", "--no-word-spacing", "--font-size", "20",
+            "--output", "{dir}/stream.docx"]
+        }
+      }
+    },
+    {
+      "id": "sequence-independent-of-random-layout",
+      "specSection": "Sequence Ordering (ordering stream); Document Output (reading order is the generation sequence)",
+      "args": ["--seed", "7", "--output", "{dir}/grid.docx"],
+      "expect": {
+        "exitCode": 0,
+        "outcome": {
+          "document": "{dir}/grid.docx",
+          "files": ["grid.docx", "random.docx"],
+          "composition": { "anchor": "mine", "items": 24, "rows": 8, "columns": 3, "anchorIndex": 24 },
+          "sameSequenceAs": ["--seed", "7", "--layout", "RandomPositions", "--output", "{dir}/random.docx"]
+        }
+      }
+    },
+    {
+      "id": "help",
+      "specSection": "Help and Success Reporting (--help lists every option, touches no file)",
+      "args": ["--help"],
+      "expect": {
+        "exitCode": 0,
+        "outcome": {
+          "files": [],
+          "workspaceFiles": [],
+          "mentions": ["--anchor", "--anchor-index", "--hide-anchor", "--x-off-order", "--lock-order", "--coverage",
+            "--layout", "--columns", "--acrostic", "--acrostic-target", "--no-word-spacing", "--seed", "--font-family",
+            "--font-size", "--page-width", "--page-height", "--margin", "--cell-width", "--row-height", "--item-width",
+            "--item-height", "--min-gap", "--output", "--overwrite", "--help"]
+        }
+      }
+    },
+
+    { "id": "anchor-whitespace", "specSection": "AnchorWord; requirements 17.16",
+      "args": ["--anchor", "mi ne", "--output", "{dir}/out.docx"], "expect": { "exitCode": 1, "outcome": { "files": [] } } },
+    { "id": "anchor-accented-letter", "specSection": "AnchorWord; requirements 17.16",
+      "args": ["--anchor", "miné", "--output", "{dir}/out.docx"], "expect": { "exitCode": 1, "outcome": { "files": [] } } },
+    { "id": "anchor-repeated-character", "specSection": "AnchorWord (all characters distinct)",
+      "args": ["--anchor", "mime", "--output", "{dir}/out.docx"], "expect": { "exitCode": 1, "outcome": { "files": [] } } },
+    { "id": "anchor-empty", "specSection": "AnchorWord (at least one character)",
+      "args": ["--anchor", "", "--output", "{dir}/out.docx"], "expect": { "exitCode": 1, "outcome": { "files": [] } } },
+    { "id": "range-font-size", "specSection": "Configuration Validation (numeric ranges)",
+      "args": ["--font-size", "101", "--output", "{dir}/out.docx"], "expect": { "exitCode": 1, "outcome": { "files": [] } } },
+    { "id": "range-page-width", "specSection": "Configuration Validation (numeric ranges)",
+      "args": ["--page-width", "99", "--output", "{dir}/out.docx"], "expect": { "exitCode": 1, "outcome": { "files": [] } } },
+    { "id": "range-margin", "specSection": "Configuration Validation (numeric ranges)",
+      "args": ["--margin", "145", "--output", "{dir}/out.docx"], "expect": { "exitCode": 1, "outcome": { "files": [] } } },
+    { "id": "range-cell-width", "specSection": "Configuration Validation (numeric ranges)",
+      "args": ["--layout", "CenteredGrid", "--cell-width", "301", "--output", "{dir}/out.docx"],
+      "expect": { "exitCode": 1, "outcome": { "files": [] } } },
+    { "id": "margin-leaves-no-usable-width", "specSection": "Configuration Validation (2 x margin < page width)",
+      "args": ["--page-width", "200", "--margin", "100", "--output", "{dir}/out.docx"],
+      "expect": { "exitCode": 1, "outcome": { "files": [] } } },
+    { "id": "x-off-order-contains-one", "specSection": "Configuration Validation (X-off order); requirements 6.2",
+      "args": ["--x-off-order", "4-3-1-0", "--output", "{dir}/out.docx"], "expect": { "exitCode": 1, "outcome": { "files": [] } } },
+    { "id": "x-off-order-omits-band", "specSection": "Configuration Validation (X-off order); requirements 6.2",
+      "args": ["--x-off-order", "4-3-0", "--output", "{dir}/out.docx"], "expect": { "exitCode": 1, "outcome": { "files": [] } } },
+    { "id": "x-off-order-repeats-band", "specSection": "Configuration Validation (X-off order); requirements 6.2",
+      "args": ["--x-off-order", "4-3-2-2-0", "--output", "{dir}/out.docx"], "expect": { "exitCode": 1, "outcome": { "files": [] } } },
+    { "id": "lock-order-wrong-count", "specSection": "Configuration Validation (lock order); requirements 17.16",
+      "args": ["--lock-order", "3,2", "--output", "{dir}/out.docx"], "expect": { "exitCode": 1, "outcome": { "files": [] } } },
+    { "id": "lock-order-repeated-position", "specSection": "Configuration Validation (lock order); requirements 17.16",
+      "args": ["--lock-order", "3,3,4", "--output", "{dir}/out.docx"], "expect": { "exitCode": 1, "outcome": { "files": [] } } },
+    { "id": "lock-order-out-of-range", "specSection": "Configuration Validation (lock order)",
+      "args": ["--lock-order", "3,2,5", "--output", "{dir}/out.docx"], "expect": { "exitCode": 1, "outcome": { "files": [] } } },
+    { "id": "lock-order-single-character", "specSection": "Configuration Validation (lock order rejected for N = 1); requirements 17.11",
+      "args": ["--anchor", "a", "--lock-order", "1", "--output", "{dir}/out.docx"],
+      "expect": { "exitCode": 1, "outcome": { "files": [] } } },
+    { "id": "anchor-index-above-range", "specSection": "Configuration Validation (anchor index 1..N!)",
+      "args": ["--anchor-index", "25", "--output", "{dir}/out.docx"], "expect": { "exitCode": 1, "outcome": { "files": [] } } },
+    { "id": "anchor-index-zero", "specSection": "Configuration Validation (anchor index 1..N!)",
+      "args": ["--anchor-index", "0", "--output", "{dir}/out.docx"], "expect": { "exitCode": 1, "outcome": { "files": [] } } },
+    { "id": "columns-not-a-divisor", "specSection": "Configuration Validation (columns divide the output count)",
+      "args": ["--columns", "5", "--output", "{dir}/out.docx"], "expect": { "exitCode": 1, "outcome": { "files": [] } } },
+    { "id": "columns-zero", "specSection": "Configuration Validation (columns positive)",
+      "args": ["--columns", "0", "--output", "{dir}/out.docx"], "expect": { "exitCode": 1, "outcome": { "files": [] } } },
+    { "id": "acrostic-target-foreign-character", "specSection": "Configuration Validation (acrostic target); requirements 17.16",
+      "args": ["--acrostic", "--columns", "6", "--acrostic-target", "xine", "--output", "{dir}/out.docx"],
+      "expect": { "exitCode": 1, "outcome": { "files": [] } } },
+    { "id": "acrostic-target-too-long", "specSection": "Configuration Validation (acrostic target); requirements 17.16",
+      "args": ["--acrostic", "--columns", "6", "--acrostic-target", "minee", "--output", "{dir}/out.docx"],
+      "expect": { "exitCode": 1, "outcome": { "files": [] } } },
+    { "id": "acrostic-target-case", "specSection": "Configuration Validation (acrostic target, case-sensitive); requirements 17.16",
+      "args": ["--anchor", "Mine", "--acrostic", "--columns", "6", "--acrostic-target", "mine", "--output", "{dir}/out.docx"],
+      "expect": { "exitCode": 1, "outcome": { "files": [] } } },
+    { "id": "acrostic-target-empty", "specSection": "Configuration Validation (acrostic target non-empty)",
+      "args": ["--acrostic", "--columns", "6", "--acrostic-target", "", "--output", "{dir}/out.docx"],
+      "expect": { "exitCode": 1, "outcome": { "files": [] } } },
+    { "id": "acrostic-initial-overused", "specSection": "Configuration Validation (no initial more than (N - 1)! times)",
+      "args": ["--acrostic", "--columns", "1", "--font-size", "8", "--acrostic-target", "mmmmmmm", "--output", "{dir}/out.docx"],
+      "expect": { "exitCode": 1, "outcome": { "files": [] } } },
+    { "id": "output-not-docx", "specSection": "Destination Handling (file name ends in .docx); requirements 17.16",
+      "args": ["--output", "{dir}/poem.txt"], "expect": { "exitCode": 2, "outcome": { "files": [] } } },
+    { "id": "output-uppercase-extension", "specSection": "Configuration Validation (case-sensitive .docx)",
+      "args": ["--output", "{dir}/poem.DOCX"], "expect": { "exitCode": 2, "outcome": { "files": [] } } },
+
+    { "id": "inapplicable-coverage", "specSection": "Inapplicable explicit settings (coverage without lock order); requirements 17.16",
+      "args": ["--coverage", "AllPermutations", "--output", "{dir}/out.docx"], "expect": { "exitCode": 1, "outcome": { "files": [] } } },
+    { "id": "inapplicable-coverage-default-value", "specSection": "Inapplicable explicit settings (explicit value equal to the default)",
+      "args": ["--coverage", "StrictDerangements", "--output", "{dir}/out.docx"], "expect": { "exitCode": 1, "outcome": { "files": [] } } },
+    { "id": "inapplicable-acrostic-target", "specSection": "Inapplicable explicit settings (acrostic target without acrostic)",
+      "args": ["--acrostic-target", "mi", "--output", "{dir}/out.docx"], "expect": { "exitCode": 1, "outcome": { "files": [] } } },
+    { "id": "inapplicable-anchor-index-x-off", "specSection": "Inapplicable explicit settings (anchor index with X-off); requirements 17.16",
+      "args": ["--x-off-order", "4-3-2-0", "--anchor-index", "24", "--output", "{dir}/out.docx"],
+      "expect": { "exitCode": 1, "outcome": { "files": [], "mentions": ["24", "9", "8", "6"] } } },
+    { "id": "inapplicable-anchor-index-slot-machine", "specSection": "Inapplicable explicit settings (anchor index with lock order); requirements 17.16",
+      "args": ["--lock-order", "3,2,4", "--anchor-index", "15", "--output", "{dir}/out.docx"],
+      "expect": { "exitCode": 1, "outcome": { "files": [] } } },
+    { "id": "inapplicable-columns-random", "specSection": "Inapplicable explicit settings (columns with RandomPositions); requirements 17.16",
+      "args": ["--layout", "RandomPositions", "--columns", "3", "--output", "{dir}/out.docx"],
+      "expect": { "exitCode": 1, "outcome": { "files": [] } } },
+    { "id": "inapplicable-columns-stream", "specSection": "Inapplicable explicit settings (columns with no word spacing)",
+      "args": ["--no-word-spacing", "--columns", "3", "--output", "{dir}/out.docx"],
+      "expect": { "exitCode": 1, "outcome": { "files": [] } } },
+    { "id": "inapplicable-cell-width", "specSection": "Inapplicable explicit settings (cell width outside CenteredGrid)",
+      "args": ["--cell-width", "84", "--output", "{dir}/out.docx"], "expect": { "exitCode": 1, "outcome": { "files": [] } } },
+    { "id": "inapplicable-row-height", "specSection": "Inapplicable explicit settings (row height outside CenteredGrid)",
+      "args": ["--layout", "RandomPositions", "--row-height", "50", "--output", "{dir}/out.docx"],
+      "expect": { "exitCode": 1, "outcome": { "files": [] } } },
+    { "id": "inapplicable-item-width", "specSection": "Inapplicable explicit settings (item width outside RandomPositions)",
+      "args": ["--item-width", "92", "--output", "{dir}/out.docx"], "expect": { "exitCode": 1, "outcome": { "files": [] } } },
+    { "id": "inapplicable-item-height", "specSection": "Inapplicable explicit settings (item height outside RandomPositions)",
+      "args": ["--layout", "CenteredGrid", "--item-height", "52", "--output", "{dir}/out.docx"],
+      "expect": { "exitCode": 1, "outcome": { "files": [] } } },
+    { "id": "inapplicable-min-gap", "specSection": "Inapplicable explicit settings (minimum gap outside RandomPositions)",
+      "args": ["--min-gap", "8", "--output", "{dir}/out.docx"], "expect": { "exitCode": 1, "outcome": { "files": [] } } },
+
+    { "id": "incompatible-x-off-random", "specSection": "Incompatible modes (X-off with RandomPositions)",
+      "args": ["--x-off-order", "4-3-2-0", "--layout", "RandomPositions", "--output", "{dir}/out.docx"],
+      "expect": { "exitCode": 1, "outcome": { "files": [] } } },
+    { "id": "incompatible-acrostic-random", "specSection": "Incompatible modes (acrostic with RandomPositions)",
+      "args": ["--acrostic", "--layout", "RandomPositions", "--output", "{dir}/out.docx"],
+      "expect": { "exitCode": 1, "outcome": { "files": [] } } },
+    { "id": "incompatible-acrostic-stream", "specSection": "Incompatible modes (acrostic with no word spacing)",
+      "args": ["--acrostic", "--no-word-spacing", "--output", "{dir}/out.docx"],
+      "expect": { "exitCode": 1, "outcome": { "files": [] } } },
+    { "id": "incompatible-acrostic-slot-machine", "specSection": "Incompatible modes (acrostic with lock order)",
+      "args": ["--acrostic", "--lock-order", "3,2,4", "--output", "{dir}/out.docx"],
+      "expect": { "exitCode": 1, "outcome": { "files": [] } } },
+    { "id": "incompatible-hide-anchor-slot-machine", "specSection": "Incompatible modes (hide anchor with lock order)",
+      "args": ["--hide-anchor", "--lock-order", "3,2,4", "--output", "{dir}/out.docx"],
+      "expect": { "exitCode": 1, "outcome": { "files": [] } } },
+    { "id": "incompatible-slot-machine-random", "specSection": "Incompatible modes (lock order with RandomPositions)",
+      "args": ["--lock-order", "3,2,4", "--layout", "RandomPositions", "--output", "{dir}/out.docx"],
+      "expect": { "exitCode": 1, "outcome": { "files": [] } } },
+    { "id": "incompatible-stream-random", "specSection": "Incompatible modes (no word spacing with RandomPositions)",
+      "args": ["--no-word-spacing", "--layout", "RandomPositions", "--output", "{dir}/out.docx"],
+      "expect": { "exitCode": 1, "outcome": { "files": [] } } },
+    { "id": "acrostic-anchor-wrong-initial", "specSection": "Anchor and acrostic interaction; requirements 7.3",
+      "args": ["--acrostic", "--columns", "6", "--anchor-index", "7", "--output", "{dir}/out.docx"],
+      "expect": { "exitCode": 1, "outcome": { "files": [] } } },
+    { "id": "acrostic-anchor-hidden", "specSection": "Anchor and acrostic interaction; requirements 7.3",
+      "args": ["--acrostic", "--columns", "6", "--anchor-index", "1", "--hide-anchor", "--output", "{dir}/out.docx"],
+      "expect": { "exitCode": 1, "outcome": { "files": [] } } },
+    { "id": "validation-reports-every-conflict", "specSection": "Configuration Validation (every conflict in one pass); requirements 14",
+      "args": ["--coverage", "AllPermutations", "--font-size", "200", "--seed", "4294967296", "--output", "{dir}/out.docx"],
+      "expect": { "exitCode": 1, "outcome": { "files": [], "mentions": ["coverage", "200", "4294967296"] } } },
+
+    { "id": "capacity-twenty-one-characters", "specSection": "Counting and Capacity (21! overflows); requirements 5.1",
+      "args": ["--anchor", "abcdefghijklmnopqrstu", "--output", "{dir}/out.docx"],
+      "expect": { "exitCode": 1, "outcome": { "files": [], "mentions": ["21"] } } },
+    { "id": "capacity-twenty-characters", "specSection": "Counting and Capacity (20! fits; fit rejects); requirements 5.1",
+      "args": ["--anchor", "abcdefghijklmnopqrst", "--output", "{dir}/out.docx"],
+      "expect": { "exitCode": 1, "outcome": { "files": [] } } },
+    { "id": "capacity-every-permitted-character", "specSection": "Counting and Capacity; AnchorWord",
+      "args": ["--anchor", "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789.,;:?!'-()", "--output", "{dir}/out.docx"],
+      "expect": { "exitCode": 1, "outcome": { "files": [] } } },
+    { "id": "oversized-anchor", "specSection": "AnchorWord; Counting and Capacity",
+      "args": ["--anchor", { "repeat": "ab", "times": 250 }, "--output", "{dir}/out.docx"],
+      "expect": { "exitCode": 1, "outcome": { "files": [] } } },
+    { "id": "fit-five-characters", "specSection": "Fit Verification; requirements 17.16",
+      "args": ["--anchor", "abcde", "--output", "{dir}/out.docx"],
+      "expect": { "exitCode": 1, "outcome": { "files": [], "mentions": ["120"] } } },
+    { "id": "fit-row-height", "specSection": "Fit Verification (CenteredGrid rowHeight >= lineHeight)",
+      "args": ["--layout", "CenteredGrid", "--row-height", "20", "--output", "{dir}/out.docx"],
+      "expect": { "exitCode": 1, "outcome": { "files": [] } } },
+    { "id": "fit-cell-width", "specSection": "Fit Verification (CenteredGrid cellWidth >= wordWidth)",
+      "args": ["--layout", "CenteredGrid", "--cell-width", "40", "--output", "{dir}/out.docx"],
+      "expect": { "exitCode": 1, "outcome": { "files": [] } } },
+    { "id": "fit-item-width", "specSection": "Fit Verification (RandomPositions itemWidth >= wordWidth)",
+      "args": ["--layout", "RandomPositions", "--item-width", "40", "--output", "{dir}/out.docx"],
+      "expect": { "exitCode": 1, "outcome": { "files": [] } } },
+    { "id": "acrostic-unsatisfiable", "specSection": "Sequence Ordering (Acrostic matching fails); requirements 7.2",
+      "args": ["--x-off-order", "0-2-3-4", "--acrostic", "--columns", "4", "--acrostic-target", "minem", "--output", "{dir}/out.docx"],
+      "expect": { "exitCode": 1, "outcome": { "files": [] } } },
+    { "id": "placement-exhausted", "specSection": "Random Placement (bounded attempts fail)",
+      "args": ["--layout", "RandomPositions", "--item-width", "300", "--item-height", "300", "--output", "{dir}/out.docx"],
+      "expect": { "exitCode": 1, "outcome": { "files": [] } } },
+    { "id": "font-unavailable", "specSection": "Fit Verification (unavailable font rejected, named); Error Handling (platform failure)",
+      "args": ["--font-family", "No Such Font Family", "--output", "{dir}/out.docx"],
+      "expect": { "exitCode": 3, "outcome": { "files": [], "mentions": ["No Such Font Family"] } } },
+    { "id": "font-unmeasurable-wingdings", "specSection": "Non-Goals (no font substitution: a font that cannot be measured is rejected); Fit Verification",
+      "args": ["--font-family", "Wingdings", "--columns", "6", "--font-size", "30",
+        "--output", "{dir}/out.docx"],
+      "expect": { "exitCode": [1, 3], "outcome": { "files": [] } } },
+    { "id": "font-unmeasurable-symbol", "specSection": "Non-Goals (no font substitution: a font that cannot be measured is rejected); Fit Verification",
+      "args": ["--font-family", "Symbol", "--anchor", "wmWM", "--columns", "6", "--font-size", "32",
+        "--output", "{dir}/out.docx"],
+      "expect": { "exitCode": [1, 3], "outcome": { "files": [] } } },
+
+    { "id": "hostile-unknown-option", "specSection": "Configuration Validation (no supplied value silently ignored); requirements 5.2",
+      "args": ["--frobnicate", "3", "--output", "{dir}/out.docx"], "expect": { "exitCode": 1, "outcome": { "files": [] } } },
+    { "id": "hostile-missing-value", "specSection": "Command-Line Surface",
+      "args": ["--output", "{dir}/out.docx", "--seed"], "expect": { "exitCode": 1, "outcome": { "files": [] } } },
+    { "id": "hostile-non-numeric", "specSection": "Configuration Validation (numeric ranges)",
+      "args": ["--font-size", "large", "--output", "{dir}/out.docx"], "expect": { "exitCode": 1, "outcome": { "files": [] } } },
+    { "id": "hostile-nan", "specSection": "Configuration Validation (numeric ranges)",
+      "args": ["--page-width", "NaN", "--output", "{dir}/out.docx"], "expect": { "exitCode": 1, "outcome": { "files": [] } } },
+    { "id": "hostile-infinity", "specSection": "Configuration Validation (numeric ranges)",
+      "args": ["--margin", "Infinity", "--output", "{dir}/out.docx"], "expect": { "exitCode": 1, "outcome": { "files": [] } } },
+    { "id": "hostile-negative-seed", "specSection": "Configuration Validation (seed 0..4294967295)",
+      "args": ["--seed", "-1", "--output", "{dir}/out.docx"], "expect": { "exitCode": 1, "outcome": { "files": [] } } },
+    { "id": "hostile-seed-overflow", "specSection": "Configuration Validation (seed 0..4294967295)",
+      "args": ["--seed", "4294967296", "--output", "{dir}/out.docx"], "expect": { "exitCode": 1, "outcome": { "files": [] } } },
+    { "id": "hostile-huge-columns", "specSection": "Configuration Validation (columns)",
+      "args": ["--columns", "18446744073709551617", "--output", "{dir}/out.docx"], "expect": { "exitCode": 1, "outcome": { "files": [] } } },
+    { "id": "hostile-negative-anchor-index", "specSection": "Configuration Validation (anchor index 1..N!)",
+      "args": ["--anchor-index", "-1", "--output", "{dir}/out.docx"], "expect": { "exitCode": 1, "outcome": { "files": [] } } },
+    { "id": "hostile-unknown-layout", "specSection": "Command-Line Surface (layout values)",
+      "args": ["--layout", "Diagonal", "--output", "{dir}/out.docx"], "expect": { "exitCode": 1, "outcome": { "files": [] } } },
+    { "id": "hostile-unknown-coverage", "specSection": "Command-Line Surface (coverage values)",
+      "args": ["--lock-order", "3,2,4", "--coverage", "Strict", "--output", "{dir}/out.docx"],
+      "expect": { "exitCode": 1, "outcome": { "files": [] } } },
+
+    { "id": "existing-destination-kept", "specSection": "Destination Handling (create-new without --overwrite); requirements 17.14",
+      "setup": { "existingFile": "poem.docx" },
+      "args": ["--output", "{dir}/poem.docx"],
+      "expect": { "exitCode": 2, "outcome": { "files": ["poem.docx"], "existing": "unchanged", "mentions": ["{dir}/poem.docx"] } } },
+    { "id": "existing-destination-replaced", "specSection": "Destination Handling (--overwrite replaces); requirements 17.14",
+      "setup": { "existingFile": "poem.docx" },
+      "args": ["--output", "{dir}/poem.docx", "--overwrite"],
+      "expect": { "exitCode": 0, "outcome": { "files": ["poem.docx"], "existing": "replaced" } } },
+    { "id": "locked-destination-kept", "specSection": "Destination Handling (exclusive write; locked file untouched); requirements 17.14",
+      "setup": { "existingFile": "poem.docx", "lock": true },
+      "args": ["--output", "{dir}/poem.docx", "--overwrite"],
+      "expect": { "exitCode": 2, "outcome": { "files": ["poem.docx"], "existing": "unchanged" } } },
+    { "id": "read-only-destination-kept", "specSection": "Destination Handling (not writable: untouched)",
+      "setup": { "existingFile": "poem.docx", "readOnly": true },
+      "args": ["--output", "{dir}/poem.docx", "--overwrite"],
+      "expect": { "exitCode": 2, "outcome": { "files": ["poem.docx"], "existing": "unchanged" } } },
+    { "id": "destination-is-directory", "specSection": "Destination Handling; Error Handling (destination not writable)",
+      "setup": { "directory": "folder.docx" },
+      "args": ["--output", "{dir}/folder.docx"],
+      "expect": { "exitCode": 2, "outcome": { "files": ["folder.docx/"] } } },
+    { "id": "output-directory-unusable", "specSection": "Destination Handling; Error Handling (output directory cannot be used)",
+      "setup": { "existingFile": "taken" },
+      "args": ["--output", "{dir}/taken/out.docx"],
+      "expect": { "exitCode": 2, "outcome": { "files": ["taken"], "existing": "unchanged" } } },
+    { "id": "missing-directories-created", "specSection": "Destination Handling (missing directories created at write time)",
+      "args": ["--output", "{dir}/poems/deeper/mine.docx"],
+      "expect": { "exitCode": 0, "outcome": { "files": ["poems/deeper/mine.docx"], "document": "{dir}/poems/deeper/mine.docx",
+        "composition": { "anchor": "mine", "items": 24, "rows": 8, "columns": 3, "anchorIndex": 24 } } } },
+    { "id": "rejected-request-creates-no-directory", "specSection": "Destination Handling (directories created only after verification); requirements 13.3",
+      "args": ["--anchor", "abcde", "--output", "{dir}/poems/abcde.docx"],
+      "expect": { "exitCode": 1, "outcome": { "files": [] } } }
+  ]
+}

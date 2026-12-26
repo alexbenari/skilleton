@@ -203,12 +203,7 @@ class EvaluationService {
   async runArm({ definition, role, target, scenario, ambientByAgent, onProgress, signal }) {
     const arm = definition.armFor(role);
     const home = this.homeFor(definition, role, arm.agent);
-    let agentVersion = null;
-    try {
-      agentVersion = await this.runner.version(arm.agent);
-    } catch {
-      agentVersion = null;
-    }
+    const agentVersion = await this.runner.versionOrNull(arm.agent);
     const runs = [];
     for (let runIndex = 1; runIndex <= definition.repetitionCount; runIndex += 1) {
       runs.push(

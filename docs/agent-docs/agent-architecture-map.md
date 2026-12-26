@@ -1,6 +1,6 @@
 # Agent Architecture Map
 
-Last updated: 2026-11-20
+Last updated: 2026-12-12
 Status: canonical agent entrypoint
 
 ## Purpose
@@ -100,15 +100,46 @@ Evidence and comparison:
 - `electron/evaluation-review.js` and `evaluation-report-writer.js` produce and
   render the verdict.
 
+Scoring (measures stored runs against a per-target scorecard; separate from
+the two-arm service):
+
+- `electron/evaluation-scorecard.js` loads and validates
+  `evaluations/scorecards/<target id>/scorecard.json` and fingerprints each
+  part when it loads.
+- `electron/evaluation-stored-run.js` (`StoredRun`) rebuilds a stored run from
+  `arm.json` with `ArmResult.fromJSON` and decides whether it counts; the
+  store says where its output was retained (`retainedWorkspacePath`).
+- `electron/evaluation-score-executors.js` holds one executor per part `kind`:
+  `script` runs a Node script, `agent` runs a scoring agent through
+  `AgentRunner` in an isolated home, then an optional follow-up script. A
+  scoring that reports a measure its part does not declare is an error; a
+  declared measure may be left out.
+- `electron/evaluation-score-record.js` (`ScoreRecord`) and
+  `evaluation-score-store.js` (`ScoreStore`) are one scoring and its storage;
+  run folders still come from `EvaluationStore`.
+- `electron/evaluation-scoring-copies.js` (`ScoringCopies`) makes and removes
+  the temp copy a part scores.
+- `electron/evaluation-scoring-service.js` fills the copy, builds the tool
+  when a part needs it, runs the executor, saves, and carries scorings over
+  between versions. `evaluation-score-report.js` renders the Markdown report.
+- `CheckRunner` (`evaluation-check-runner.js`) runs every script and reads its
+  JSON result (`runScript`), builds the environment scripts see
+  (`environment()`), and runs the manifest's install and build steps
+  (`runManifestSteps`); checks and scoring both go through it.
+  `JsonResultReader` (`evaluation-json-result.js`) also reads agent replies.
+
 Orchestration and surfaces:
 
 - `electron/evaluation-service.js` composes all of the above; it holds no
   provider-specific logic.
 - `electron/evaluation-wiring.js` constructs the service for both Electron and
-  the command line, so the two cannot drift.
+  the command line, so the two cannot drift. `createScoringService` builds the
+  scoring service; only the command line uses it.
 - `electron/evaluation-paths.js` resolves the catalog root, the store root and
   the CLI paths.
-- `scripts/evaluate.js` drives the whole loop headlessly.
+- `scripts/evaluate.js` drives the whole loop headlessly. `score` applies a
+  scorecard to stored runs; `scores` prints the Markdown report, or with
+  `--status` which runs count and which parts are scored.
 - `ui/evaluation-panel.js` owns the Evaluate section; it does not touch
   `ui/renderer.js` state.
 
@@ -163,6 +194,23 @@ Orchestration and surfaces:
   between app releases (it was under `%LOCALAPPDATA%\Packages\Claude_<id>\LocalCache\...`).
   If discovery stops finding it, read the path of the running `claude.exe`
   process and update the pattern.
+- Scoring never runs in the store or in this repository: each part gets a
+  fresh copy of the stored output at `<temp>/skill-manager-scoring/<hex>/workspace`,
+  removed afterwards. The copy drops `bin`, `obj` and `.git` folders and the
+  root guidance files (`CLAUDE.md`, `PLANS.md`, `coding-quality.md`,
+  `.claude/`); a `blinded` part also loses `docs/` and `test-evidence/`.
+- Scores sit beside the run they score:
+  `<store>/arm-results/<arm result id>/run-<n>/scores/<version>/<part>-<k>.json`,
+  with that scoring's evidence in the folder `<part>-<k>/` beside it. A
+  rescoring or carry-over is the next `k`; nothing is overwritten.
+- Each score records its part's fingerprint (the part folder, its
+  `scorecard.json` entry, and the fixture's `checks/` when the part runs a
+  script). `score` refuses a part whose fingerprint differs from one already
+  stored under that version, so a changed part needs a new scorecard version
+  (drafts are `draft-<n>`); `--carry-over-from` copies unchanged parts'
+  scorings forward. `score` only scores under the scorecard's current version.
+- A run counts only if it completed and wrote a run manifest. A scoring with
+  status `error` is never a value, and the next `score` retries it.
 
 ### Current metadata source of truth
 

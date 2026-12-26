@@ -217,6 +217,10 @@ class EvaluationCatalog {
     return path.join(this.rootPath, "subjects");
   }
 
+  scorecardsPath() {
+    return path.join(this.rootPath, "scorecards");
+  }
+
   directoryNames(parentPath) {
     return listDirectoryNames(parentPath, this.fileSystem);
   }
