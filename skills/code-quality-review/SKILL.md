@@ -14,9 +14,7 @@ review and say so.
 ## When to run
 
 Run once per logical change, after it builds and its tests pass, and before
-reporting it done or committing it. In an execution plan, run it at the end of
-each milestone that changes production code or adds or rewrites tests, before
-the milestone's validation gate, so the gate also covers the review's fixes.
+reporting it done or committing it.
 
 A change is non-trivial when it creates, splits, merges, moves, or redefines a
 responsibility. That includes a change that:
@@ -29,9 +27,10 @@ responsibility. That includes a change that:
 - adds or rewrites tests, including test-only changes. The reviewer checks
   them against `coding-quality.md` § Test reliability.
 
-Skip documentation, configuration, and formatting changes, mechanical renames,
-a one-line test fix whose intent is unchanged, and a localized fix inside one
-function that leaves its signature unchanged. If unsure, about 50 or more changed production lines across
+Skip documentation, configuration, and formatting changes, mechanical renames
+of names outside a public interface, a one-line test fix whose intent is
+unchanged, and a localized fix inside one function that leaves its signature
+and control flow unchanged. If unsure, about 50 or more changed production lines across
 two or more files means run. When still unsure, run.
 
 ## Workflow
@@ -63,7 +62,8 @@ two or more files means run. When still unsure, run.
      of what it holds, or a duplicated error message.
    - List it for a decision when resolving it means choosing between designs,
      moving a class or layer boundary, adding or removing an abstraction,
-     changing behavior, or departing from a signed-off spec or plan.
+     changing behavior, changing code this change did not touch, or departing
+     from a signed-off spec or plan.
    - Decline it only when it is wrong, with a one-line reason. Inconvenience is
      not a reason.
 5. Re-run the builds and tests that cover the fixed code. If a fix itself moved
@@ -82,6 +82,6 @@ Keep the report short:
 - Clean: the areas the reviewer found nothing in.
 - Reviewer: fresh context, or inline with the reason.
 
-Include the report in the completion report. In an execution plan, record it in
+In an execution plan, record the report in
 the milestone's `Progress` entry and put open decisions in the `Decision Log`
 once they are made.

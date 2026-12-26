@@ -42,14 +42,14 @@ ordering, which applies only where there are milestones.
    A superseded decision must not remain in the decisions table.
 4. Gate ordering (plans only): every milestone validation gate uses only
    capabilities delivered by its own milestone or an earlier one.
-5. Readability: the user can understand the document quickly. No compressed
-   internal shorthand, no undefined terms, and no sentence that needs the
-   codebase open to parse. Code identifiers appear as references beside a
-   plain description, not as the description.
+5. Readability: the user can understand the document quickly, with no
+   undefined terms and the "Writing for the reader" rules of `PLANS.md` met.
 6. Token-use optimizations: Any changes that can be applied to decrease the tokens spent executing
    the plan while achieving the same goal. Examples: reusing fixtures, probes,
    and result formats, not repeating measurements unnecessarily, narrower commands during iteration while keeping the full run at the gate. Longer execution time is acceptable as a tradeoff. Never compromise
    correctness, test coverage, or code quality.
+7. Design: the classes, boundaries, interfaces and names the document decides
+   follow `coding-quality.md`, if the project has one.
 
 ## Report
 

@@ -23,7 +23,9 @@ When coding other types of applications, such as scripts, data pipelines, framew
 - Prefer expressing dependencies as injection of interfaces.
 - Design for testability: class dependencies should be mockable. Interfaces enable this.
 - Avoid over-engineering and abstractions that do not earn their cost. Small duplication is often better than premature generalization.
+- Do not add parameters, configuration options, hooks or extension points for a need that does not exist yet. Add them when a real caller needs them.
 - Keep methods and classes at a consistent level of abstraction. If a method mixes workflow steps, domain rules, and low-level mechanics, split it.
+- Keep code that changes together in one place. If one kind of change always needs edits in the same several files, bring that behavior together.
 - Extend an existing layer, class, or method only when the new behavior fits its current responsibility or is a natural extension of it. Do not spread concerns across boundaries.
 
 ## Boundaries and layering
@@ -35,9 +37,16 @@ When coding other types of applications, such as scripts, data pipelines, framew
 - No two classes should have duplicate or overlapping responsibilities, and no two methods duplicate or overlapping logic.
 - Every method parameter must be used. Do not pass a parameter that can be derived directly from another parameter.
 - More than three parameters often signal missing structure, confused ownership, or weak boundaries. Look for the missing concept before adding another parameter.
+- Do not add a flag parameter that switches a method between two behaviors. Write two methods.
+
+## Changing existing code
+- Before restructuring code, make sure tests cover the behavior it must keep. If they do not, first add a test that records the current behavior. Restructure in small steps, with the tests passing after each one.
+- Prefer restructuring working code to rewriting it.
+- Keep restructuring within the task. Report problems you find outside it instead of fixing them.
 
 ## Naming and code shape
 - Name classes and modules by responsibility, not by implementation details.
+- Name a domain concept with the term its users use, and use that one term everywhere. Do not invent terms when a domain term exists.
 - Interface names should start with "I". E.g. IAppSurface, not AppSurface.
 - When a responsibility changes materially, rename the class or module to match it.
 - Files that contain a single primary class should be named after that class.
@@ -49,14 +58,22 @@ When coding other types of applications, such as scripts, data pipelines, framew
 
 ## Error handling
 - Handle errors explicitly and make failure modes clear.
+- Never swallow an error: handle it, report it, or let it propagate. Do not turn a failure into `null` or a default value that hides it.
+- Separate failures the caller is expected to handle from failures it cannot fix, such as a lost connection or a bug. Give the expected ones their own types, and let the rest reach a top-level handler.
 - When using callbacks and event handlers, make sure the case the callback/exception handler throws an exception is accounted for. One obvious thing to check is that any state is properly restored. 
 - Diagnostics, logging and error handling code should never throw unhandled exceptions or crash in general.
+- Log once per significant event, not on every loop iteration. Use the error level only for problems someone must act on. Never log secrets or personal data.
 - Do not duplicate error message strings. If two paths generate the same error message, get the message from a single location in the code. 
 
 ## Fine-grained coding guidelines
 - Avoid shallow constructor wrapper functions - initialize directly instead. 
 - Avoid obvious performance or memory inefficiencies, but do not trade clarity for speculative micro-optimizations.
 - When an `if` has no `else` and its body is a single `return`, `continue`, `break` or `throw`, put it on one line without braces, as long as the statement fits within the line limit: `if (!inCorpusOrWordlist) return KnownWordVerdict.NotKnown;`, `if (sep.Length == 0) continue;`. Any other body, an `else`, or a nested `if` keeps the usual layout. Skip this where the language or its linter forbids it (e.g. Python).
+- Do not leave dead or commented-out code in what you change.
+- Do not use modifiable globals. Give each variable the smallest scope that works, and make it immutable where that fits.
+- Never put secrets in code. Pass values into queries and shell commands as parameters, not by building strings. Do not deserialize untrusted data with a mechanism that can run code.
+- Leave no new compiler warnings, lint errors or deprecation notices.
+- Use the tools and libraries the project already has. Do not add a second one for the same job.
 
 ## Comments
 
@@ -81,6 +98,21 @@ When coding other types of applications, such as scripts, data pipelines, framew
 - Do not place UI rendering concerns or reusable presentation logic in the application controller layer.
 - Do not move domain rules into the controller layer just because the controller is already coordinating a flow.
 - When a workflow needs the outcome of a user interaction to continue, the interaction returns that outcome to its caller, for example as a promise or a result callback. Do not record the caller's intent in shared state for the completing component to inspect; a callee must not know which caller's workflow it resumes. Every exit path, including cancel, Escape, and closing by other means, must settle the result.
+
+## Production services
+This section applies only to services that run in production for real users. Skip it for desktop apps, command-line tools, prototypes and internal tools.
+
+- Give every incoming request an ID, or keep the one it arrived with. Include it in every log entry for that request and in every call to another service.
+- Log a stable event name with its values as separate fields, not a sentence built from them.
+- Pass the trace context on every call to another process, including calls that bypass the tracing library, such as a raw HTTP request.
+- Create a trace span for each meaningful unit of work, such as a request, a transaction or a job, not for each helper method.
+- Use only values from a small, fixed set as metric labels, such as the route template or the status class. User IDs, request IDs and full URLs belong in logs and traces.
+- Make the latency, traffic, errors and saturation of a new request handler or background job measurable. If one is missing, say so in your report.
+- Set an explicit timeout on every remote call. Retry only when repeating the call is safe, with growing delays and a maximum number of attempts.
+- Do not let one failing dependency take the service down. Stop calling it for a while after repeated failures, give each dependency its own connection pool, and limit the size of every queue, with a rule for what happens when it is full.
+- Build the release once and run that same build in every environment. Read whatever differs between environments, such as addresses and credentials, from the environment, not from the code or the build.
+- Keep no state that must survive a restart in process memory or on the local disk. Put it in a database or another shared store.
+- Write logs to standard output and let the platform collect them. Do not manage log files in the service.
 
 ## Tradeoffs and exceptions
 - Prefer duplication over abstraction when the shared pattern is still unstable or the abstraction would obscure intent.
@@ -121,6 +153,9 @@ Isolation and environment:
 
 Structure and gates:
 
+- Add or update tests in the same change as the behavior they cover.
+- Make a test readable on its own: the setup, the action and the expected result are visible in that order. Move incidental setup into helpers whose names say what they provide.
+- When a test is hard to set up, or needs many mocks, simplify the production design instead of adding more mocks.
 - Write an end-to-end test only for a behavior that depends on something lower-level tests replace with a fake: the boundary between the app's processes, the real file system, native tools and media, the operating system's windows and full screen, or real startup and shutdown. Keep one passing path per major user workflow there. Edge cases, error variants and UI rules belong in unit tests or in integration tests that use the real page with faked services. Ask: would this test catch a bug that no unit or integration test could?
 - An end-to-end test drives real controls and reaches only states a user can reach: no injected DOM nodes, synthetic events, or clicks through something that covers the target.
 - Name a test file after the unit or workflow it tests.

@@ -12,6 +12,7 @@ produced it. Judge the code as a new reader would.
 
 - Change: `git diff [base commit]`
 - Purpose: [one paragraph on what the change is for]
+- Application: [for example desktop app, command-line tool or production service]
 - Touched files: [list]
 - Design guidance: [path to coding-quality.md, plus each guidance document it
   delegates touched code to, or "no delegated documents"]
@@ -36,7 +37,7 @@ produced it. Judge the code as a new reader would.
    value incidental, read the test's fixture and the spec it cites.
 5. Do not edit files or run commands that change the workspace.
 
-Correctness bugs are out of scope. If you notice one anyway, list it under
+Correctness bugs that no rule names are out of scope. If you notice one anyway, list it under
 "Other". If a rule seems wrong for this code, say so under "Other" instead of
 silently skipping it.
 

@@ -56,6 +56,16 @@ Apply that guidance as follows:
 
 After each non-trivial code change, run the project-local `code-quality-review` skill before reporting the change done or committing it, and include its report. A change is non-trivial when it adds a class, module, or production file, changes a public interface, moves code between classes or layers, replaces an algorithm, adds a feature, or adds or rewrites tests; the skill defines the full trigger. In an execution plan, run it at the end of each milestone that changes production code or adds or rewrites tests, before the milestone's validation gate. If `code-quality-review` is unavailable, review the change against the design-guidance document yourself and say so in the report.
 
+## Review feedback
+
+Check each review comment against the code before acting on it. If it is wrong or would break something, give the reason instead of making the change. If it is unclear, or conflicts with a decision the user has made, ask first.
+
+## Fixing bugs
+
+- Reproduce a bug before fixing it, and fix it where the bad value or state starts, not where the error appears.
+- Try one change at a time, and undo a change that did not help before trying the next.
+- After three failed fixes, stop and discuss the design with the user. If you did not find the cause, say so instead of presenting a workaround as the fix.
+
 ## UX design review
 
 This section applies only to projects with the impeccable skill installed.
