@@ -2,15 +2,15 @@
 
 Skills whose useful rules now live in `coding-quality.md`, or are kept below as text for `CLAUDE.md`. A skill is listed here only after the
 user has decided that it can go. This repository was switched on 2026-12-26: its thirteen folders are gone from
-`.agents/skills/`, and `master`'s newer naming rules and `code-quality-review` were merged in the same day. No other
-project has been changed yet.
+`.agents/skills/`, and `master`'s newer naming rules and `code-quality-review` were merged in the same day. clip-sandbox was
+switched on 2026-12-26 too, without the "Production services" section, because it is a desktop app.
 
 | Skill folder | Pack | Decided | What was folded |
 |---|---|---|---|
 | `writing-clean-code` | 97 | 2026-12-24 | No parameters, options, hooks or extension points without a real caller; no dead or commented-out code; no modifiable globals, smallest scope, immutability where it fits |
 | `api-and-interface-design` | 97 | 2026-12-24 | No flag parameter that switches a method between two behaviors |
 | `domain-modeling` | 97 | 2026-12-24 | Name a domain concept with the users' term; one term everywhere is now covered by the newer naming rules |
-| `error-and-correctness-traps` | 97 | 2026-12-24 | Never swallow an error; separate expected failures from ones the caller cannot fix; for production services only, timeouts, safe retries and isolating a failing dependency |
+| `error-and-correctness-traps` | 97 | 2026-12-24 | Never swallow an error; separate failures the caller can act on from bugs and ones it can do nothing about; for production services only, timeouts, safe retries and isolating a failing dependency |
 | `before-you-refactor` | 97 | 2026-12-24 | Tests before restructuring, small steps; restructure rather than rewrite; stay within the task; keep code that changes together in one place |
 | `testing-discipline` | 97 | 2026-12-24 | Tests in the same change as the behavior; a test readable on its own; simplify the design when a test is hard to set up |
 | `pre-commit-self-review` | 97 | 2026-12-24 | No secrets in code, parameters instead of built strings, no unsafe deserialization; no new warnings |
@@ -32,9 +32,17 @@ project has been changed yet.
    `using-97` or `using-superpowers` at the start of every session.
 6. Apply the edits under "Changes to skills we keep" to the skills the project has.
 
-Two more skills of the 97 pack, `security-and-trust-boundaries` and `working-with-users-and-team`, are not installed in
-this repository and have not been reviewed. A project that has either one needs a separate decision. If it keeps one,
-check that the skill still loads without `using-97`.
+Two more skills of the 97 pack are not installed in this repository:
+
+- `security-and-trust-boundaries` has not been reviewed. A project that has it needs a separate decision. If it keeps the
+  skill, check that it still loads without `using-97`.
+- `working-with-users-and-team` can go, decided 2026-12-26. Delete its folder and its row in `using-97/SKILL.md`, and add
+  this to `CLAUDE.md` and `AGENTS.md`, under the planning flow step "Refine the spec with the user":
+
+  ```markdown
+   - Restate the request in different words, and ask about any point that could be read in two ways.
+   - Say whether a number is an estimate, a target or a commitment. Give an estimate as a range, and say what it is based on.
+  ```
 
 In this repository, `skill-manager/.agents/skills/` holds twelve more Superpowers skills, such as `brainstorming` and
 `test-driven-development`. They were not part of the study and have not been reviewed.

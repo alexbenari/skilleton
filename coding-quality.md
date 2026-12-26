@@ -62,7 +62,7 @@ When coding other types of applications, such as scripts, data pipelines, framew
 ## Error handling
 - Handle errors explicitly and make failure modes clear.
 - Never swallow an error: handle it, report it, or let it propagate. Do not turn a failure into `null` or a default value that hides it.
-- Separate failures the caller is expected to handle from failures it cannot fix, such as a lost connection or a bug. Give the expected ones their own types, and let the rest reach a top-level handler.
+- Separate failures the caller can act on from bugs and failures it can do nothing about. Give the first kind their own types, and let the rest reach a top-level handler.
 - When using callbacks and event handlers, make sure the case the callback/exception handler throws an exception is accounted for. One obvious thing to check is that any state is properly restored. 
 - Diagnostics, logging and error handling code should never throw unhandled exceptions or crash in general.
 - Log once per significant event, not on every loop iteration. Use the error level only for problems someone must act on. Never log secrets or personal data.

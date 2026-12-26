@@ -6,6 +6,8 @@ Use this flow when the user explicitly wants to plan a new feature together. Whe
 
 1. Get up to speed on the user's feature description by reading the agent documentation in the Agent Documentation section first, then inspecting only the relevant code paths it points to.
 2. Refine the spec with the user.
+   - Restate the request in different words, and ask about any point that could be read in two ways.
+   - Say whether a number is an estimate, a target or a commitment. Give an estimate as a range, and say what it is based on.
 3. Once the spec is agreed, create `docs/specs/[feature-name]-spec.md`, run the project-local `plan-review` skill on it, and ask the user to sign it off.
 4. After spec sign-off, create `docs/plans/[feature-name]-exec-plan.md` using `PLANS.md` as the source of truth, run `plan-review` on it, then ask the user to sign it off.
 5. Implement the feature after the execution plan is signed off.
