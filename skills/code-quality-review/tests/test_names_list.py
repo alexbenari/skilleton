@@ -7,14 +7,23 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
 from names_list import (CSharpSource, GitChange, NamesList, JavaScriptSource,  # noqa: E402
-                        TypeScriptSource, UnifiedDiff, VueSource)
+                        PythonSource, TypeScriptSource, UnifiedDiff, VueSource)
 
 
-class CSharpSourceTests(unittest.TestCase):
-    @staticmethod
-    def headers_by_name(source):
+class ReadsDeclarations:
+    source_type = None
+
+    def headers_by_name(self, source):
         return {declaration.qualified_name: declaration.header
-                for declaration in CSharpSource(source).declarations()}
+                for declaration in self.source_type(source).declarations()}
+
+    def kinds_by_name(self, source):
+        return {declaration.qualified_name: declaration.kind
+                for declaration in self.source_type(source).declarations()}
+
+
+class CSharpSourceTests(ReadsDeclarations, unittest.TestCase):
+    source_type = CSharpSource
 
     def test_a_method_is_listed_with_its_parameters_and_without_its_body(self):
         source = "class Invoice {\n    public decimal TotalWith(decimal taxRate) {\n        return 0;\n    }\n}\n"
@@ -90,16 +99,8 @@ class CSharpSourceTests(unittest.TestCase):
         self.assertEqual(range(2, 4), add.header_lines)
 
 
-class JavaScriptSourceTests(unittest.TestCase):
+class JavaScriptSourceTests(ReadsDeclarations, unittest.TestCase):
     source_type = JavaScriptSource
-
-    def headers_by_name(self, source):
-        return {declaration.qualified_name: declaration.header
-                for declaration in self.source_type(source).declarations()}
-
-    def kinds_by_name(self, source):
-        return {declaration.qualified_name: declaration.kind
-                for declaration in self.source_type(source).declarations()}
 
     def test_a_function_is_listed_with_its_parameters_and_without_its_body(self):
         source = "export function totalWith(taxRate, discount = 0) {\n  return 0\n}\n"
@@ -283,6 +284,125 @@ class VueSourceTests(unittest.TestCase):
                          [declaration.qualified_name for declaration in VueSource(source).declarations()])
 
 
+class PythonSourceTests(ReadsDeclarations, unittest.TestCase):
+    source_type = PythonSource
+
+    def test_a_function_is_listed_with_its_signature_and_without_its_body(self):
+        source = "async def total_with(tax_rate: float, *, discount=0) -> Money:\n    return zero\n"
+
+        self.assertEqual({"total_with": "async def total_with(tax_rate: float, *, discount=0) -> Money"},
+                         self.headers_by_name(source))
+        self.assertEqual({"total_with": "function"}, self.kinds_by_name(source))
+
+    def test_a_colon_inside_the_signature_does_not_end_the_header(self):
+        source = "def sort(lines, key=lambda line: line[1:], names={'a': 1}): return lines\n"
+
+        self.assertEqual({"sort": "def sort(lines, key=lambda line: line[1:], names={'a': 1})"},
+                         self.headers_by_name(source))
+
+    def test_a_class_lists_its_methods_properties_and_fields_under_it(self):
+        source = ("class Invoice(Document):\n    MAX_LINES = 40\n    number: str\n    lines: list = field()\n\n"
+                  "    @property\n    def is_paid(self):\n        return True\n\n"
+                  "    @staticmethod\n    def parse(text):\n        return None\n")
+
+        self.assertEqual({"Invoice": "class Invoice(Document)", "Invoice.MAX_LINES": "MAX_LINES = 40",
+                          "Invoice.number": "number: str", "Invoice.lines": "lines: list",
+                          "Invoice.is_paid": "def is_paid(self)", "Invoice.parse": "def parse(text)"},
+                         self.headers_by_name(source))
+        self.assertEqual({"Invoice": "class", "Invoice.MAX_LINES": "constant", "Invoice.number": "field",
+                          "Invoice.lines": "field", "Invoice.is_paid": "property", "Invoice.parse": "method"},
+                         self.kinds_by_name(source))
+
+    def test_a_field_a_method_sets_on_self_is_listed_once_under_the_class(self):
+        source = ("class Invoice:\n    def __init__(self, number):\n        self.number = number\n"
+                  "        self._is_open: bool = True\n        if number:\n            self._total = 0\n\n"
+                  "    def close(self):\n        self._is_open = False\n")
+
+        self.assertEqual({"Invoice": "class Invoice", "Invoice.number": "self.number",
+                          "Invoice._is_open": "self._is_open: bool = True", "Invoice._total": "self._total = 0",
+                          "Invoice.close": "def close(self)"}, self.headers_by_name(source))
+
+    def test_a_module_constant_is_listed_with_a_simple_value_and_without_any_other(self):
+        source = "MAX_LINES = 40\nLOWEST = -1\nRATES = {'low': 5}\ncurrent_invoice = None\n"
+
+        self.assertEqual({"MAX_LINES": "MAX_LINES = 40", "LOWEST": "LOWEST = -1", "RATES": "RATES",
+                          "current_invoice": "current_invoice = None"}, self.headers_by_name(source))
+        self.assertEqual({"MAX_LINES": "constant", "LOWEST": "constant", "RATES": "constant",
+                          "current_invoice": "variable"}, self.kinds_by_name(source))
+
+    def test_an_enum_member_is_listed_under_its_enum(self):
+        source = "class InvoiceState(enum.StrEnum):\n    DRAFT = 'draft'\n    SENT = auto()\n"
+
+        self.assertEqual({"InvoiceState": "class", "InvoiceState.DRAFT": "enum member",
+                          "InvoiceState.SENT": "enum member"}, self.kinds_by_name(source))
+
+    def test_a_name_declared_in_a_module_level_except_block_is_listed(self):
+        source = "try:\n    import fast\nexcept ImportError:\n    def parse(text):\n        return text\n"
+
+        self.assertEqual(["parse"], list(self.headers_by_name(source)))
+
+    def test_a_method_declared_inside_a_condition_in_a_class_is_still_a_method(self):
+        source = "class Invoice:\n    if FAST:\n        def close(self):\n            self.is_open = False\n"
+
+        self.assertEqual({"Invoice": "class", "Invoice.close": "method", "Invoice.is_open": "field"},
+                         self.kinds_by_name(source))
+
+    def test_a_local_is_not_listed(self):
+        source = "def close():\n    copy = 0\n    def helper():\n        pass\n"
+
+        self.assertEqual(["close"], list(self.headers_by_name(source)))
+
+    def test_a_name_the_language_or_test_framework_chose_is_not_listed(self):
+        source = ("__all__ = ['Invoice']\n\nclass InvoiceTests(TestCase):\n    def __repr__(self):\n        return ''\n"
+                  "    def setUp(self):\n        pass\n")
+
+        self.assertEqual(["InvoiceTests"], list(self.headers_by_name(source)))
+
+    def test_a_test_is_not_listed_but_its_helpers_are(self):
+        source = ("class InvoiceTests(TestCase):\n    def test_a_paid_invoice_has_no_balance(self):\n        pass\n"
+                  "    def paid_invoice(self):\n        pass\n\ndef test_a_line_adds_its_price():\n    pass\n")
+
+        self.assertEqual(["InvoiceTests", "InvoiceTests.paid_invoice"], list(self.headers_by_name(source)))
+
+    def test_a_signature_split_over_lines_is_joined_and_knows_its_lines(self):
+        source = "@cached\ndef add(item,\n        quantity):\n    pass\n"
+
+        add = PythonSource(source).declarations()[0]
+
+        self.assertEqual(("def add(item, quantity)", range(2, 4)), (add.header, add.header_lines))
+
+    def test_each_name_assigned_by_unpacking_is_listed(self):
+        source = ("LOW, HIGH = 5, 17\n\nclass Invoice:\n    def __init__(self, size):\n"
+                  "        self.width, self.height = size\n")
+
+        self.assertEqual({"LOW": "LOW", "HIGH": "HIGH", "Invoice": "class Invoice", "Invoice.width": "self.width",
+                          "Invoice.height": "self.height"}, self.headers_by_name(source))
+
+    def test_a_property_setter_is_listed_beside_its_getter(self):
+        source = ("class Invoice:\n    @property\n    def total(self):\n        return 0\n\n"
+                  "    @total.setter\n    def total(self, amount):\n        pass\n")
+
+        self.assertEqual([("class", "class Invoice"), ("property", "def total(self)"),
+                          ("property", "def total(self, amount)")],
+                         [(found.kind, found.header) for found in PythonSource(source).declarations()])
+
+    def test_a_field_of_a_class_inside_a_method_is_not_credited_to_the_outer_class(self):
+        source = ("class Invoice:\n    def close(self):\n        class Lock:\n            def take(self):\n"
+                  "                self.is_taken = True\n        other.self.owner = 1\n")
+
+        self.assertEqual(["Invoice", "Invoice.close"], list(self.headers_by_name(source)))
+
+    def test_an_unusual_line_separator_in_a_signature_does_not_cut_the_header_short(self):
+        source = "def split(text, separator='\u2028', limit=3):\n    pass\n"
+
+        self.assertTrue(self.headers_by_name(source)["split"].endswith("limit=3)"), self.headers_by_name(source))
+
+    def test_text_outside_ascii_does_not_shift_the_header(self):
+        source = "GREETING = 'שלום'; LIMIT = 3\n"
+
+        self.assertEqual({"GREETING": "GREETING = 'שלום'", "LIMIT": "LIMIT = 3"}, self.headers_by_name(source))
+
+
 class UnifiedDiffTests(unittest.TestCase):
     def test_added_lines_are_grouped_by_file(self):
         diff = ("--- a/Invoice.cs\n+++ b/Invoice.cs\n@@ -3,0 +4,2 @@\n+a\n+b\n@@ -9 +11 @@\n-x\n+y\n"
@@ -446,9 +566,33 @@ class NamesListTests(unittest.TestCase):
         self.assertEqual("report.js", total_with.call_site.path)
 
     def test_a_changed_file_in_another_language_is_reported_as_not_covered(self):
-        self.repo.write("report.py", "def total():\n    return 0\n")
+        self.repo.write("report.ps1", "function Get-Total { 0 }\n")
 
-        self.assertEqual("Not covered, list their names by hand: report.py\n", self.names_list().render())
+        self.assertEqual("Not covered, list their names by hand: report.ps1\n", self.names_list().render())
+
+    def test_a_python_name_is_listed_with_its_call_site(self):
+        self.repo.write("invoice.py", "def total_with(tax_rate):\n    return 0\n")
+        self.repo.write("report.py", "from invoice import total_with\n\nprint(total_with(17))\n")
+
+        self.assertEqual("1. `total_with` (function) invoice.py:1\n"
+                         "   declaration: def total_with(tax_rate)\n"
+                         "   call: report.py:3: print(total_with(17))\n", self.names_list().render())
+
+    def test_a_byte_order_mark_is_not_part_of_the_file_with_or_without_a_head(self):
+        self.repo.write("invoice.py", "\ufeffLIMIT = 3\n")
+        in_working_tree = self.names_list().render()
+
+        self.assertIn("declaration: LIMIT = 3\n", in_working_tree)
+        self.assertEqual(in_working_tree, self.names_list(self.repo.commit()).render())
+
+    def test_a_python_file_that_does_not_parse_is_reported_and_does_not_stop_the_list(self):
+        self.repo.write("broken.py", "def total(:\n")
+        self.repo.write("invoice.py", "def total_with(tax_rate):\n    return 0\n")
+
+        names_list = self.names_list()
+
+        self.assertEqual((["total_with"], ["broken.py"]),
+                         ([entry.declaration.name for entry in names_list.entries()], names_list.code_files_not_read()))
 
     def test_the_rendered_list_shows_the_declaration_and_the_call_site(self):
         self.repo.write("Invoice.cs", INVOICE_WITH_TAX)

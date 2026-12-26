@@ -66,8 +66,9 @@ back to the executor or are made by the delegating session.
      working tree). It lists every type, method, property, field, constant and
      enum member whose declaration the change added or altered, each with its
      declaration and one call site, without bodies, and leaves out locals,
-     constructors and test methods. It reads C#, TypeScript, JavaScript and Vue
-     components (functions, classes, top-level constants, and a component's
+     constructors and test methods; in Python also every function named
+     `test_...` and names the language or test framework chose. It reads C#, Python, TypeScript, JavaScript and
+     Vue components (functions, classes, top-level constants, and a component's
      props, data, computed values and methods): for a file it reports as not
      covered, add the names by hand in the same shape. It needs the Python
      packages in the skill's `requirements.txt`, and says so when they are

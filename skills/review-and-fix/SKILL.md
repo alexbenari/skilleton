@@ -98,7 +98,7 @@ Repeat the answers back in one line before spawning anything.
   `model`. It is a separate agent because it must read the names before the code, and the reviewer above
   reads the whole diff first. Build its names list with the code-quality-review skill's script,
   `python <that skill's folder>/names_list.py --repo <path> --base <base sha> --head <head sha>`: every
-  declaration the branch adds or alters, each with one call site, without bodies. It reads C#,
+  declaration the branch adds or alters, each with one call site, without bodies. It reads C#, Python,
   TypeScript, JavaScript and Vue components; for a file it reports as not covered, add the names by hand.
   Its brief:
 

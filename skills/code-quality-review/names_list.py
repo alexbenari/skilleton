@@ -1,8 +1,12 @@
 import argparse
+import ast
+import io
 import re
 import subprocess
 import sys
+import tokenize
 from dataclasses import dataclass
+from functools import cached_property
 from pathlib import Path
 
 try:
@@ -42,14 +46,16 @@ class NamesListEntry:
 
 class ParsedSource:
     _MAX_HEADER_LENGTH = 200
-    _parser = None
 
     def __init__(self, text):
         self._bytes = text.encode("utf-8")
-        self._root = self._parser.parse(self._bytes).root_node
+        self._root = self._parsed()
 
     def declarations(self):
         return list(self._declarations_under(self._root, container=""))
+
+    def _parsed(self):
+        raise NotImplementedError
 
     def _declarations_under(self, node, container):
         raise NotImplementedError
@@ -60,18 +66,25 @@ class ParsedSource:
         return Declaration(kind, name, container, self._shortened_to_one_line(leading_keywords + header),
                            range(first_line, first_line + header.count(b"\n") + 1))
 
+    def _shortened_to_one_line(self, header):
+        joined = " ".join(header.decode("utf-8").split())
+        return joined if len(joined) <= self._MAX_HEADER_LENGTH else joined[:self._MAX_HEADER_LENGTH] + "…"
+
+
+class TreeSitterSource(ParsedSource):
+    _parser = None
+
+    def _parsed(self):
+        return self._parser.parse(self._bytes).root_node
+
     def _name_of(self, node):
         return self._text(node.child_by_field_name("name"))
 
     def _text(self, node):
         return self._bytes[node.start_byte:node.end_byte].decode("utf-8")
 
-    def _shortened_to_one_line(self, header):
-        joined = " ".join(header.decode("utf-8").split())
-        return joined if len(joined) <= self._MAX_HEADER_LENGTH else joined[:self._MAX_HEADER_LENGTH] + "…"
 
-
-class CSharpSource(ParsedSource):
+class CSharpSource(TreeSitterSource):
     caller_globs = ("*.cs",)
     _TYPE_KINDS = {
         "class_declaration": "class",
@@ -130,7 +143,7 @@ class CSharpSource(ParsedSource):
         return {self._text(child) for child in node.children if child.type == "modifier"}
 
 
-class JavaScriptSource(ParsedSource):
+class JavaScriptSource(TreeSitterSource):
     caller_globs = ("*.js", "*.jsx", "*.mjs", "*.cjs", "*.tsx", "*.ts", "*.mts", "*.cts", "*.vue")
     _TYPE_KINDS = {
         "class_declaration": "class",
@@ -286,6 +299,152 @@ class VueSource:
         return found
 
 
+class PythonSource(ParsedSource):
+    caller_globs = ("*.py",)
+    _FUNCTION_NODES = (ast.FunctionDef, ast.AsyncFunctionDef)
+    _ASSIGNMENT_NODES = (ast.Assign, ast.AnnAssign)
+    _KINDS_ASSIGNED_REPEATEDLY = {"field", "constant", "variable", "enum member"}
+    _ENUM_BASES = {"Enum", "IntEnum", "StrEnum", "Flag", "IntFlag"}
+    _PROPERTY_DECORATORS = {"property", "cached_property", "setter", "deleter"}
+    _NAMES_THE_AUTHOR_DID_NOT_CHOOSE = {
+        "setUp", "tearDown", "setUpClass", "tearDownClass", "setUpModule", "tearDownModule", "asyncSetUp",
+        "asyncTearDown", "setup_module", "teardown_module", "setup_class", "teardown_class", "setup_method",
+        "teardown_method", "setup_function", "teardown_function",
+    }
+
+    def declarations(self):
+        kept = []
+        assigned_names = set()
+        for declaration in super().declarations():
+            if declaration.kind in self._KINDS_ASSIGNED_REPEATEDLY:
+                if declaration.qualified_name in assigned_names:
+                    continue
+                assigned_names.add(declaration.qualified_name)
+            kept.append(declaration)
+        return kept
+
+    def _parsed(self):
+        return ast.parse(self._bytes)
+
+    @cached_property
+    def _line_starts(self):
+        return [0, *(newline.end() for newline in re.finditer(rb"\n", self._bytes))]
+
+    def _declarations_under(self, node, container):
+        for statement in self._statements_in_the_scope_of(node):
+            if isinstance(statement, ast.ClassDef):
+                declaration = self._declaration_up_to_its_colon(statement, "class", container)
+                yield declaration
+                yield from self._declarations_under(statement, declaration.qualified_name)
+            elif isinstance(statement, self._FUNCTION_NODES):
+                yield from self._declarations_of_function(statement, node, container)
+            elif isinstance(statement, self._ASSIGNMENT_NODES):
+                yield from self._declarations_of_assignment(statement, node, container)
+
+    def _statements_in_the_scope_of(self, node):
+        for child in ast.iter_child_nodes(node):
+            if isinstance(child, ast.stmt):
+                yield child
+            if isinstance(child, (ast.stmt, ast.excepthandler, ast.match_case)) and not self._opens_a_scope(child):
+                yield from self._statements_in_the_scope_of(child)
+
+    def _opens_a_scope(self, node):
+        return isinstance(node, (ast.ClassDef, *self._FUNCTION_NODES))
+
+    def _declarations_of_function(self, function, owner, container):
+        if self._is_chosen_by_the_author(function.name) and not function.name.startswith("test_"):
+            yield self._declaration_up_to_its_colon(function, self._function_kind(function, owner), container)
+        if isinstance(owner, ast.ClassDef):
+            yield from self._declarations_of_fields_set_on_self(function, container)
+
+    def _declarations_of_fields_set_on_self(self, function, container):
+        for statement in self._statements_in_the_scope_of(function):
+            if isinstance(statement, self._FUNCTION_NODES):
+                yield from self._declarations_of_fields_set_on_self(statement, container)
+            elif isinstance(statement, self._ASSIGNMENT_NODES):
+                for target in self._targets(statement):
+                    if self._is_attribute_of_self(target):
+                        yield self._declaration_of_target(target, statement, "field", container)
+
+    def _declarations_of_assignment(self, assignment, owner, container):
+        for target in self._targets(assignment):
+            if isinstance(target, ast.Name) and self._is_chosen_by_the_author(target.id):
+                yield self._declaration_of_target(target, assignment, self._variable_kind(target.id, owner), container)
+
+    def _declaration_up_to_its_colon(self, node, kind, container):
+        start = self._offset(node.lineno, node.col_offset)
+        first_statement = node.body[0]
+        end_of_first_statement = self._offset(first_statement.end_lineno, first_statement.end_col_offset)
+        header = self._text_before_the_first_open_colon(self._bytes[start:end_of_first_statement].decode("utf-8"))
+        return self._declaration_spanning(start, start + len(header.encode("utf-8")), kind, node.name, container)
+
+    def _declaration_of_target(self, target, assignment, kind, container):
+        last_shown = getattr(assignment, "annotation", target)
+        if self._is_literal(assignment.value) and len(self._targets(assignment)) == 1:
+            last_shown = assignment.value
+        start = self._offset(target.lineno, target.col_offset)
+        end = self._offset(last_shown.end_lineno, last_shown.end_col_offset)
+        return self._declaration_spanning(start, end, kind, self._last_name(target), container)
+
+    @staticmethod
+    def _text_before_the_first_open_colon(code):
+        open_brackets = 0
+        for token in tokenize.generate_tokens(io.StringIO(code).readline):
+            if token.type != tokenize.OP:
+                continue
+            if token.string == ":" and not open_brackets:
+                row, column = token.start
+                lines = code.split("\n")
+                return "\n".join([*lines[:row - 1], lines[row - 1][:column]])
+            open_brackets += (token.string in "([{") - (token.string in ")]}")
+        raise ValueError(f"no colon outside brackets in: {code}")
+
+    def _offset(self, line, column):
+        return self._line_starts[line - 1] + column
+
+    def _function_kind(self, function, owner):
+        if not isinstance(owner, ast.ClassDef):
+            return "function"
+        decorators = {self._last_name(decorator) for decorator in function.decorator_list}
+        return "method" if decorators.isdisjoint(self._PROPERTY_DECORATORS) else "property"
+
+    def _variable_kind(self, name, owner):
+        is_in_class = isinstance(owner, ast.ClassDef)
+        if is_in_class and not self._ENUM_BASES.isdisjoint(map(self._last_name, owner.bases)):
+            return "enum member"
+        if name.isupper():
+            return "constant"
+        return "field" if is_in_class else "variable"
+
+    def _is_chosen_by_the_author(self, name):
+        is_special = name.startswith("__") and name.endswith("__")
+        return not is_special and name not in self._NAMES_THE_AUTHOR_DID_NOT_CHOOSE
+
+    def _targets(self, assignment):
+        targets = assignment.targets if isinstance(assignment, ast.Assign) else [assignment.target]
+        return [name for target in targets for name in self._unpacked(target)]
+
+    def _unpacked(self, target):
+        if isinstance(target, ast.Starred):
+            return self._unpacked(target.value)
+        if isinstance(target, (ast.Tuple, ast.List)):
+            return [name for element in target.elts for name in self._unpacked(element)]
+        return [target]
+
+    @staticmethod
+    def _is_attribute_of_self(target):
+        return (isinstance(target, ast.Attribute) and isinstance(target.value, ast.Name)
+                and target.value.id == "self")
+
+    @staticmethod
+    def _last_name(expression):
+        return getattr(expression, "attr", None) or getattr(expression, "id", None)
+
+    @staticmethod
+    def _is_literal(value):
+        return isinstance(value.operand if isinstance(value, ast.UnaryOp) else value, ast.Constant)
+
+
 class UnifiedDiff:
     _HUNK = re.compile(r"^@@ -\S+ \+(\d+)(?:,(\d+))? @@")
 
@@ -322,7 +481,7 @@ class GitChange:
 
     def read(self, path):
         if self._head:
-            return self._git("show", f"{self._head}:{path}")
+            return self._git("show", f"{self._head}:{path}").removeprefix("\ufeff")
         return (self._repo / path).read_text(encoding="utf-8-sig")
 
     def occurrences(self, name, globs):
@@ -355,27 +514,29 @@ class NamesList:
         ".mts": TypeScriptSource,
         ".cts": TypeScriptSource,
         ".vue": VueSource,
+        ".py": PythonSource,
     }
-    _SUFFIXES_OF_CODE_NOT_READ = {".py", ".ps1", ".sh"}
+    _SUFFIXES_OF_CODE_NOT_READ = {".ps1", ".sh"}
 
     def __init__(self, change):
         self._change = change
         self._added_lines = change.added_lines()
+        self._sources = {}
+        self._code_files_not_read = []
+        for path in sorted(self._added_lines):
+            self._parse_or_report_as_not_read(path)
 
     def entries(self):
         entries = []
-        for path, added in sorted(self._added_lines.items()):
-            source_type = self._SOURCE_TYPE_BY_SUFFIX.get(Path(path).suffix)
-            if not source_type:
-                continue
-            for declaration in source_type(self._change.read(path)).declarations():
-                if added.intersection(declaration.header_lines):
-                    call_site = self._call_site(path, declaration, source_type.caller_globs)
+        for path, source in self._sources.items():
+            for declaration in source.declarations():
+                if self._added_lines[path].intersection(declaration.header_lines):
+                    call_site = self._call_site(path, declaration, source.caller_globs)
                     entries.append(NamesListEntry(path, declaration, call_site))
         return entries
 
     def code_files_not_read(self):
-        return sorted(path for path in self._added_lines if Path(path).suffix in self._SUFFIXES_OF_CODE_NOT_READ)
+        return list(self._code_files_not_read)
 
     def render(self):
         lines = []
@@ -389,6 +550,16 @@ class NamesList:
         if not_read := self.code_files_not_read():
             lines.append(f"Not covered, list their names by hand: {', '.join(not_read)}")
         return "\n".join(lines) + "\n"
+
+    def _parse_or_report_as_not_read(self, path):
+        suffix = Path(path).suffix
+        if suffix in self._SUFFIXES_OF_CODE_NOT_READ:
+            self._code_files_not_read.append(path)
+        elif source_type := self._SOURCE_TYPE_BY_SUFFIX.get(suffix):
+            try:
+                self._sources[path] = source_type(self._change.read(path))
+            except SyntaxError:
+                self._code_files_not_read.append(path)
 
     def _call_site(self, path, declaration, caller_globs):
         uses = [use for use in self._change.occurrences(declaration.name, caller_globs)
