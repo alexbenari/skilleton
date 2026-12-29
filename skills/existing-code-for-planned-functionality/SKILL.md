@@ -15,8 +15,9 @@ configuration or documents does not need it.
 
 1. Start an agent with a fresh context and give it [searcher-brief.md](searcher-brief.md), filled in with
    the spec's path and the folders to search: the code the spec changes, the code it depends on, and any
-   other folder the new code lands in or uses. It reports; it does not edit. Give it the same model and
-   reasoning effort as this session.
+   other folder the new code lands in or uses. Where the spec builds on another branch than the one
+   checked out, name that branch. It reports; it does not edit. Give it the same model and reasoning
+   effort as this session.
 2. Check each thing it found in the code before using it: open the file and line. Its descriptions are
    sometimes wrong.
 3. For each statement it reports that the code contradicts, check it and correct the spec.
