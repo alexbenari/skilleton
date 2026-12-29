@@ -22,14 +22,19 @@ configuration or documents does not need it.
 3. For each statement it reports that the code contradicts, check it and correct the spec.
 4. Give one outcome to each job where existing code was found and the spec differs from it, and to each
    job where the spec uses existing code but changes it to fit:
-   - **Reuse**: the spec calls the existing code, or does the job the way the siblings do. Change the
-     spec.
-   - **Generalize**: the existing code changes so that it serves both the new use the spec needs and the
-     existing use that was found. This is the user's decision: list it in the sign-off request with the
-     existing code, what would change in it, and who else uses it.
-   - **Separate**: the spec keeps its own code. Give the reason. Choose it when the existing code only
-     looks alike: it takes different input, answers differently when it cannot do the job, or exists for
-     a different purpose, so that using it would mean bending the new code or the old.
+   - **Reuse**: the spec uses the existing implementation by calling it. Change the spec. A copy is not
+     Reuse.
+   - **Follow**: each sibling has its own implementation of the job, and the spec writes its own by the
+     same convention: it takes the same things from its caller, gets its values from the same place, and
+     returns the same kind of result. Change the spec.
+   - **Generalize**: the existing implementation changes so that it serves both the new use the spec
+     needs and the existing use that was found. This is the user's decision: list it in the sign-off
+     request with the existing code, what would change in it, and who else uses it.
+   - **Copy**: the spec takes a copy of the existing implementation and adapts it. Give the reason the
+     existing one is not called where it is. List the copies in the sign-off request, with their number.
+   - **Separate**: the spec keeps its own implementation. Give the reason. Choose it when the existing
+     one only looks alike: it takes different input, answers differently when it cannot do the job, or
+     exists for a different purpose, so that using it would mean bending the new code or the old.
 5. Record the result in the spec's section `Existing code this builds on`:
    - a table with one row per job from step 4: the job, the existing code (file and line), the outcome
      and the reason;
