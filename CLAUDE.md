@@ -8,7 +8,7 @@ Use this flow when the user explicitly wants to plan a new feature together. Whe
 2. Refine the spec with the user.
    - Restate the request in different words, and ask about any point that could be read in two ways.
    - Say whether a number is an estimate, a target or a commitment. Give an estimate as a range, and say what it is based on.
-3. Once the spec is agreed, create `docs/specs/[feature-name]-spec.md`, run the project-local `plan-review` skill on it, and ask the user to sign it off.
+3. Once the spec is agreed, create `docs/specs/[feature-name]-spec.md`. If the spec has new code written, run the project-local `existing-code-for-planned-functionality` skill on it. Then run the project-local `plan-review` skill on it, and ask the user to sign it off.
 4. After spec sign-off, create `docs/plans/[feature-name]-exec-plan.md` using `PLANS.md` as the source of truth, run `plan-review` on it, then ask the user to sign it off.
 5. Implement the feature after the execution plan is signed off.
 

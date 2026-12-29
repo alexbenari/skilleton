@@ -49,6 +49,7 @@ The user reads the plan to understand and sign it off quickly; the executing age
 * Use plain language. Avoid compressed internal shorthand and phrasing that requires the codebase open to parse. Code identifiers appear as references beside a plain description, not as the description.
 * Put decisions and milestone validation gates in tables with stable IDs (`D1`, `G1`). Other sections cite an ID instead of restating the decision or gate.
 * Rejected designs get one line each in `## Rejected alternatives` at the bottom, with the reason and the superseding decision ID. Never mention them in the active body.
+* A spec that has new code written has a section `Existing code this builds on`, written by the `existing-code-for-planned-functionality` skill: a table of job, existing code (file and line), outcome and reason, for the jobs where existing code was found and the spec differed from it.
 
 ## Guidelines
 
@@ -96,7 +97,7 @@ Every ExecPlan must include a `Skill Gates` section that lists which skills or e
 
 The section must cover both planning-time and execution-time work:
 
-* Planning gates: `plan-review` before each sign-off request, plus skills or guidance used before the plan records design decisions such as architecture, module boundaries, public interfaces, state ownership, refactoring strategy, test strategy, build or dependency changes, observability, error handling, security boundaries, frontend behavior, or documentation updates.
+* Planning gates: `plan-review` before each sign-off request, `existing-code-for-planned-functionality` before `plan-review` on a spec that has new code written, plus skills or guidance used before the plan records design decisions such as architecture, module boundaries, public interfaces, state ownership, refactoring strategy, test strategy, build or dependency changes, observability, error handling, security boundaries, frontend behavior, or documentation updates.
 * Execution gates: `code-quality-review` at each point its "When to run" section lists, `coding-quality.md` § Test reliability before writing or repairing tests, plus skills or guidance required before implementation, tests, refactors, API changes, build changes, documentation updates, architecture changes, or completion review.
 * Availability: any expected skill that is unavailable in the current environment, plus the fallback guidance used instead.
 

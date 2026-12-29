@@ -1,0 +1,4 @@
+interface:
+  display_name: "Existing Code for Planned Functionality"
+  short_description: "Check a spec against code that already exists"
+  default_prompt: "Check the spec against the code that already exists: find code that already does each job the spec has new code do, and decide for each whether the spec reuses it, generalizes it, or keeps its own code."
